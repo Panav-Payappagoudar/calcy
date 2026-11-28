@@ -1,0 +1,21 @@
+[package]
+name = "calcy-android"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Mobile-first Slint Android scientific calculator powered by calcy-core"
+license = "MIT"
+repository = "https://github.com/Panav-Payappagoudar/calcy"
+build = "build.rs"
+
+[lib]
+name = "calcy_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+calcy-common = { path = "../calcy-common" }
+calcy-core = { path = "../calcy-core" }
+slint = { version = "1.19", features = ["backend-android-activity-06"] }
+
+[build-dependencies]
+slint-build = "1.19"

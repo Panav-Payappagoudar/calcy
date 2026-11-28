@@ -1,0 +1,25 @@
+[package]
+name = "calcy-desktop"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Native cross-platform Slint graphical scientific calculator powered by calcy-core"
+license = "MIT"
+repository = "https://github.com/Panav-Payappagoudar/calcy"
+build = "build.rs"
+
+[[bin]]
+name = "calcy-desktop"
+path = "src/main.rs"
+
+[dependencies]
+calcy-common = { path = "../calcy-common" }
+calcy-core = { path = "../calcy-core" }
+slint = "1.19"
+
+[build-dependencies]
+slint-build = "1.19"
+
+[dev-dependencies]
+calcy-android = { path = "../calcy-android" }
+calcy-cli = { path = "../calcy-cli" }

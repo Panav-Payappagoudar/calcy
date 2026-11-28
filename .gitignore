@@ -1,6 +1,12 @@
 # Rust / Cargo
 /target/
+**/target/
 **/*.rs.bk
+
+# Android / Gradle build outputs
+crates/calcy-android/android/.gradle/
+crates/calcy-android/android/**/build/
+crates/calcy-android/android/app/src/main/jniLibs/
 
 # IDE / Editors
 .vscode/

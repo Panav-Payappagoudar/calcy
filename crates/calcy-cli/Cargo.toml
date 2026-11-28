@@ -1,0 +1,36 @@
+[package]
+name = "calcy-cli"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Cross-platform terminal scientific calculator CLI, REPL, TUI dashboard, and self-updater"
+license = "MIT"
+repository = "https://github.com/Panav-Payappagoudar/calcy"
+readme = "../../README.md"
+keywords = ["calculator", "cli", "repl", "math", "tui"]
+categories = ["command-line-utilities", "mathematics"]
+
+[[bin]]
+name = "calcy"
+path = "src/main.rs"
+
+[dependencies]
+calcy-common = { path = "../calcy-common" }
+calcy-core = { path = "../calcy-core" }
+clap = { version = "4.6", features = ["derive"] }
+crossterm = "0.29"
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+ratatui = { version = "0.30", features = ["crossterm_0_29"] }
+rustyline = "19.0"
+self-replace = "1.5"
+semver = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.11"
+tar = "0.4"
+thiserror = "2.0"
+ureq = { version = "3.5", default-features = false, features = ["rustls", "json"] }
+zip = { version = "9.7", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+proptest = "1.12"

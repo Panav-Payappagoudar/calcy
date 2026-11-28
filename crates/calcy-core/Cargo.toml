@@ -1,0 +1,25 @@
+[package]
+name = "calcy-core"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Pure-Rust scientific expression engine, arbitrary-precision, complex, matrix, statistics, calculus, and unit conversions"
+license = "MIT"
+repository = "https://github.com/Panav-Payappagoudar/calcy"
+
+[dependencies]
+astro-float = "0.9"
+num-bigint = { version = "0.4", features = ["serde"] }
+num-complex = { version = "0.4", features = ["serde"] }
+num-rational = { version = "0.4", features = ["serde"] }
+num-traits = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0"
+
+[dev-dependencies]
+criterion = "0.8"
+proptest = "1.12"
+
+[[bench]]
+name = "engine_bench"
+harness = false

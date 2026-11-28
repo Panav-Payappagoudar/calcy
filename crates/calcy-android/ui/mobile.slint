@@ -1,0 +1,422 @@
+import { ComboBox, LineEdit, Palette, ScrollView } from "std-widgets.slint";
+
+export struct MobileHistoryEntry {
+    expression: string,
+    output: string,
+    is-error: bool,
+}
+
+component TouchKey inherits Rectangle {
+    in property <string> label;
+    in property <string> kind: "num";
+    in property <bool> is-dark: true;
+    callback clicked();
+
+    min-height: 48px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.kind == "primary"
+        ? #2563eb
+        : (root.is-dark ? #232d3f : #cbd5e1);
+    background: root.kind == "primary"
+        ? (ta.pressed ? #1d4ed8 : #2563eb)
+        : root.kind == "danger"
+            ? (root.is-dark ? #2d181e : #fee2e2)
+            : root.kind == "op"
+                ? (root.is-dark ? #1c273b : #dbeafe)
+                : root.kind == "fn"
+                    ? (root.is-dark ? #151c28 : #f1f5f9)
+                    : (root.is-dark ? #1d2534 : #ffffff);
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        font-size: root.kind == "num" ? 18px : 14px;
+        font-weight: (root.kind == "num" || root.kind == "primary") ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.kind == "primary"
+            ? #ffffff
+            : root.kind == "danger"
+                ? (root.is-dark ? #fca5a5 : #b91c1c)
+                : root.kind == "op"
+                    ? (root.is-dark ? #93c5fd : #1d4ed8)
+                    : (root.is-dark ? #f1f5f9 : #0f172a);
+    }
+}
+
+component MobilePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> is-dark: true;
+    callback clicked();
+
+    height: 36px;
+    min-width: 58px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.active ? #3b82f6 : (root.is-dark ? #263042 : #cbd5e1);
+    background: root.active ? #2563eb : (root.is-dark ? #161d29 : #ffffff);
+
+    ta := TouchArea { clicked => { root.clicked(); } }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: root.active ? #ffffff : (root.is-dark ? #e2e8f0 : #0f172a);
+        }
+    }
+}
+
+component BottomNavButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> is-dark: true;
+    callback clicked();
+
+    height: 48px;
+    horizontal-stretch: 1;
+    border-radius: 10px;
+    background: root.selected
+        ? (root.is-dark ? #1e293b : #dbeafe)
+        : transparent;
+
+    TouchArea { clicked => { root.clicked(); } }
+
+    Text {
+        text: root.label;
+        font-size: 13px;
+        font-weight: root.selected ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.selected
+            ? (root.is-dark ? #60a5fa : #1d4ed8)
+            : (root.is-dark ? #94a3b8 : #475569);
+    }
+}
+
+export component MobileWindow inherits Window {
+    title: "Calcy";
+    preferred-width: 412px;
+    preferred-height: 820px;
+    background: root.is-dark ? #0b0f16 : #f4f6f9;
+
+    in-out property <int> active-tab: 0;
+    in-out property <bool> sci-drawer: true;
+    in-out property <bool> is-dark: true;
+    in property <string> angle-label: "RAD";
+    in property <string> numeric-label: "STD";
+    in property <string> format-label: "AUTO";
+    in property <int> precision: 12;
+
+    in-out property <string> expression: "";
+    in property <string> result-text: "0";
+    in property <string> approx-hint: "";
+    in property <string> exact-badge: "READY";
+    in property <bool> is-error: false;
+
+    in property <[MobileHistoryEntry]> history-model: [];
+    in property <[string]> unit-categories: [];
+    in-out property <int> selected-category-idx: 2;
+    in property <[string]> category-units: [];
+    in-out property <int> from-unit-idx: 0;
+    in-out property <int> to-unit-idx: 1;
+    in-out property <string> conv-input: "100";
+    in property <string> conv-output: "212 F";
+    in property <bool> conv-error: false;
+
+    callback evaluate-clicked(string);
+    callback append-token(string);
+    callback backspace-clicked();
+    callback clear-all-clicked();
+    callback toggle-angle();
+    callback cycle-numeric();
+    callback cycle-format();
+    callback set-precision-preset(int);
+    callback toggle-theme();
+    callback recall-history(int);
+    callback clear-history-clicked();
+    callback select-unit-category(int);
+    callback convert-units(string, int, int);
+
+    init => {
+        Palette.color-scheme = root.is-dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    changed is-dark => {
+        Palette.color-scheme = root.is-dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    property <color> card: root.is-dark ? #141a24 : #ffffff;
+    property <color> border-col: root.is-dark ? #232d3f : #cbd5e1;
+    property <color> text-primary: root.is-dark ? #f1f5f9 : #0f172a;
+    property <color> text-muted: root.is-dark ? #94a3b8 : #64748b;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        // Top Mobile Mode Strip
+        HorizontalLayout {
+            spacing: 6px;
+            MobilePill { label: root.angle-label; is-dark: root.is-dark; clicked => { root.toggle-angle(); } }
+            MobilePill { label: root.numeric-label; active: root.numeric-label != "STD"; is-dark: root.is-dark; clicked => { root.cycle-numeric(); } }
+            MobilePill { label: "P:" + root.precision; is-dark: root.is-dark; clicked => { root.active-tab = 3; } }
+            Rectangle { horizontal-stretch: 1; }
+            MobilePill { label: root.sci-drawer ? "SCI" : "BASIC"; active: root.sci-drawer; is-dark: root.is-dark; clicked => { root.sci-drawer = !root.sci-drawer; } }
+        }
+
+        // TAB 0: Touch Scientific Calculator
+        if root.active-tab == 0 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+
+            // Display Card
+            Rectangle {
+                border-radius: 12px;
+                background: root.card;
+                border-width: 1px;
+                border-color: root.is-error ? #ef4444 : root.border-col;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: root.exact-badge;
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: root.is-error ? #f87171 : (root.exact-badge == "EXACT" ? #34d399 : #60a5fa);
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Text {
+                            text: root.approx-hint;
+                            font-size: 12px;
+                            color: root.text-muted;
+                        }
+                    }
+
+                    LineEdit {
+                        text <=> root.expression;
+                        placeholder-text: "Expression...";
+                        font-size: 16px;
+                        height: 40px;
+                        accepted(v) => { root.evaluate-clicked(v); }
+                    }
+
+                    Text {
+                        text: root.result-text;
+                        font-size: root.is-error ? 15px : 30px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                        horizontal-alignment: right;
+                        color: root.is-error ? #f87171 : root.text-primary;
+                    }
+                }
+            }
+
+            // Expandable Scientific Row Drawer
+            if root.sci-drawer : GridLayout {
+                spacing: 6px;
+                Row {
+                    TouchKey { label: "sin"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("sin("); } }
+                    TouchKey { label: "cos"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("cos("); } }
+                    TouchKey { label: "tan"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("tan("); } }
+                    TouchKey { label: "ln"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("ln("); } }
+                    TouchKey { label: "sqrt"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("sqrt("); } }
+                }
+                Row {
+                    TouchKey { label: "pi"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("pi"); } }
+                    TouchKey { label: "e"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("e"); } }
+                    TouchKey { label: "i"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("i"); } }
+                    TouchKey { label: "n!"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("!"); } }
+                    TouchKey { label: "^"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token("^"); } }
+                }
+            }
+
+            // Primary Touch Keypad
+            GridLayout {
+                vertical-stretch: 1;
+                spacing: 6px;
+                Row {
+                    TouchKey { label: "AC"; kind: "danger"; is-dark: root.is-dark; clicked => { root.clear-all-clicked(); } }
+                    TouchKey { label: "("; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token("("); } }
+                    TouchKey { label: ")"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(")"); } }
+                    TouchKey { label: "/"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" / "); } }
+                }
+                Row {
+                    TouchKey { label: "7"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("7"); } }
+                    TouchKey { label: "8"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("8"); } }
+                    TouchKey { label: "9"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("9"); } }
+                    TouchKey { label: "*"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" * "); } }
+                }
+                Row {
+                    TouchKey { label: "4"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("4"); } }
+                    TouchKey { label: "5"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("5"); } }
+                    TouchKey { label: "6"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("6"); } }
+                    TouchKey { label: "-"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" - "); } }
+                }
+                Row {
+                    TouchKey { label: "1"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("1"); } }
+                    TouchKey { label: "2"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("2"); } }
+                    TouchKey { label: "3"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("3"); } }
+                    TouchKey { label: "+"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" + "); } }
+                }
+                Row {
+                    TouchKey { label: "DEL"; kind: "danger"; is-dark: root.is-dark; clicked => { root.backspace-clicked(); } }
+                    TouchKey { label: "0"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("0"); } }
+                    TouchKey { label: "."; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("."); } }
+                    TouchKey { label: "="; kind: "primary"; is-dark: root.is-dark; clicked => { root.evaluate-clicked(root.expression); } }
+                }
+            }
+        }
+
+        // TAB 1: Mobile Unit Converter
+        if root.active-tab == 1 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: root.card;
+            border-width: 1px;
+            border-color: root.border-col;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+
+                Text { text: "Unit Converter"; font-size: 18px; font-weight: 700; color: root.text-primary; }
+                ComboBox {
+                    model: root.unit-categories;
+                    current-index <=> root.selected-category-idx;
+                    selected => { root.select-unit-category(root.selected-category-idx); }
+                }
+                LineEdit {
+                    text <=> root.conv-input;
+                    height: 44px;
+                    edited(v) => { root.convert-units(v, root.from-unit-idx, root.to-unit-idx); }
+                }
+                ComboBox {
+                    model: root.category-units;
+                    current-index <=> root.from-unit-idx;
+                    selected => { root.convert-units(root.conv-input, root.from-unit-idx, root.to-unit-idx); }
+                }
+                ComboBox {
+                    model: root.category-units;
+                    current-index <=> root.to-unit-idx;
+                    selected => { root.convert-units(root.conv-input, root.from-unit-idx, root.to-unit-idx); }
+                }
+                Text {
+                    text: root.conv-output;
+                    font-size: 26px;
+                    font-weight: 700;
+                    color: root.conv-error ? #f87171 : #34d399;
+                }
+            }
+        }
+
+        // TAB 2: History
+        if root.active-tab == 2 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: root.card;
+            border-width: 1px;
+            border-color: root.border-col;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                HorizontalLayout {
+                    Text { text: "History"; font-size: 18px; font-weight: 700; color: root.text-primary; horizontal-stretch: 1; }
+                    MobilePill { label: "Clear"; is-dark: root.is-dark; clicked => { root.clear-history-clicked(); } }
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 6px;
+                        for entry[idx] in root.history-model : Rectangle {
+                            border-radius: 8px;
+                            background: root.is-dark ? #192130 : #f8fafc;
+                            border-width: 1px;
+                            border-color: root.border-col;
+                            TouchArea {
+                                clicked => {
+                                    root.recall-history(idx);
+                                    root.active-tab = 0;
+                                }
+                            }
+                            VerticalLayout {
+                                padding: 10px;
+                                spacing: 2px;
+                                Text { text: entry.expression; font-size: 12px; color: root.text-muted; }
+                                Text {
+                                    text: (entry.is-error ? "! " : "= ") + entry.output;
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    color: entry.is-error ? #f87171 : #34d399;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // TAB 3: Settings
+        if root.active-tab == 3 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: root.card;
+            border-width: 1px;
+            border-color: root.border-col;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+                alignment: start;
+
+                Text { text: "Settings"; font-size: 18px; font-weight: 700; color: root.text-primary; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MobilePill { label: "Angle: " + root.angle-label; is-dark: root.is-dark; clicked => { root.toggle-angle(); } }
+                    MobilePill { label: "Format: " + root.format-label; is-dark: root.is-dark; clicked => { root.cycle-format(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MobilePill { label: "Mode: " + root.numeric-label; active: true; is-dark: root.is-dark; clicked => { root.cycle-numeric(); } }
+                    MobilePill { label: root.is-dark ? "Dark" : "Light"; is-dark: root.is-dark; clicked => { root.toggle-theme(); } }
+                }
+                Text { text: "Precision"; font-size: 13px; color: root.text-muted; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    MobilePill { label: "12d"; active: root.precision == 12; is-dark: root.is-dark; clicked => { root.set-precision-preset(12); } }
+                    MobilePill { label: "40d"; active: root.precision == 40; is-dark: root.is-dark; clicked => { root.set-precision-preset(40); } }
+                    MobilePill { label: "100d"; active: root.precision == 100; is-dark: root.is-dark; clicked => { root.set-precision-preset(100); } }
+                }
+            }
+        }
+
+        // Bottom Navigation Bar
+        Rectangle {
+            height: 54px;
+            border-radius: 12px;
+            background: root.card;
+            border-width: 1px;
+            border-color: root.border-col;
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 4px;
+                BottomNavButton { label: "Calc"; selected: root.active-tab == 0; is-dark: root.is-dark; clicked => { root.active-tab = 0; } }
+                BottomNavButton { label: "Units"; selected: root.active-tab == 1; is-dark: root.is-dark; clicked => { root.active-tab = 1; } }
+                BottomNavButton { label: "History"; selected: root.active-tab == 2; is-dark: root.is-dark; clicked => { root.active-tab = 2; } }
+                BottomNavButton { label: "Settings"; selected: root.active-tab == 3; is-dark: root.is-dark; clicked => { root.active-tab = 3; } }
+            }
+        }
+    }
+}

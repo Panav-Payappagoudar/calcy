@@ -15,14 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install Slint Linux system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev libxkbcommon-dev \
+            libx11-dev libwayland-dev libxcb-shape0-dev libxcb-xfixes0-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Check formatting
         run: cargo fmt --all -- --check
-      - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Run Clippy across workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
   test:
     name: Test (${{ matrix.os }})
@@ -33,9 +39,39 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install Slint Linux system libraries
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev libxkbcommon-dev \
+            libx11-dev libwayland-dev libxcb-shape0-dev libxcb-xfixes0-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Run unit and integration tests
-        run: cargo test --all-targets
-      - name: Run documentation tests
-        run: cargo test --doc
+      - name: Run workspace unit and integration tests
+        run: cargo test --workspace --all-targets
+      - name: Run workspace documentation tests
+        run: cargo test --workspace --doc
+
+  android-check:
+    name: Android Cross-Compile (aarch64)
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_PLATFORM: android-35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build calcy-android shared library for arm64-v8a
+        run: |
+          NDK_DIR=$(ls -d "${ANDROID_HOME}/ndk/"* | sort -V | tail -n 1)
+          export ANDROID_NDK_HOME="$NDK_DIR"
+          cargo ndk -t arm64-v8a -o crates/calcy-android/android/app/src/main/jniLibs build -p calcy-android --release

@@ -1,0 +1,1122 @@
+import { ComboBox, LineEdit, Palette, ScrollView } from "std-widgets.slint";
+
+export struct SlintHistoryEntry {
+    expression: string,
+    output: string,
+    is-error: bool,
+}
+
+export struct SlintVarEntry {
+    name: string,
+    value: string,
+}
+
+export struct SlintFuncEntry {
+    name: string,
+    signature: string,
+    summary: string,
+}
+
+component ModePill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> is-dark: true;
+    in property <color> accent-color: #3b82f6;
+    callback clicked();
+
+    height: 30px;
+    min-width: 64px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: root.active
+        ? root.accent-color
+        : (root.is-dark ? #263042 : #cbd5e1);
+    background: root.active
+        ? root.accent-color
+        : (ta.has-hover ? (root.is-dark ? #242d3d : #e2e8f0) : (root.is-dark ? #171c26 : #ffffff));
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: root.active
+                ? #ffffff
+                : (root.is-dark ? #e2e8f0 : #1e293b);
+        }
+    }
+}
+
+component NavTab inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> is-dark: true;
+    callback clicked();
+
+    height: 38px;
+    border-radius: 8px;
+    background: root.selected
+        ? (root.is-dark ? #1e293b : #dbeafe)
+        : (ta.has-hover ? (root.is-dark ? #171e2b : #e2e8f0) : transparent);
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            font-weight: root.selected ? 700 : 500;
+            vertical-alignment: center;
+            color: root.selected
+                ? (root.is-dark ? #60a5fa : #1d4ed8)
+                : (root.is-dark ? #cbd5e1 : #334155);
+        }
+    }
+}
+
+component CalcKey inherits Rectangle {
+    in property <string> label;
+    in property <string> kind: "num"; // "num", "fn", "op", "primary", "danger"
+    in property <bool> is-dark: true;
+    callback clicked();
+
+    height: 44px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.kind == "primary"
+        ? #2563eb
+        : (root.is-dark ? #263042 : #cbd5e1);
+    background: root.kind == "primary"
+        ? (ta.pressed ? #1d4ed8 : (ta.has-hover ? #3b82f6 : #2563eb))
+        : root.kind == "danger"
+            ? (ta.pressed ? (root.is-dark ? #451a1f : #fecaca) : (ta.has-hover ? (root.is-dark ? #3a1920 : #fee2e2) : (root.is-dark ? #28171c : #fef2f2)))
+            : root.kind == "op"
+                ? (ta.pressed ? (root.is-dark ? #1e293b : #cbd5e1) : (ta.has-hover ? (root.is-dark ? #283548 : #dbeafe) : (root.is-dark ? #1b2434 : #eff6ff)))
+                : root.kind == "fn"
+                    ? (ta.pressed ? (root.is-dark ? #1e2634 : #e2e8f0) : (ta.has-hover ? (root.is-dark ? #222b3a : #f1f5f9) : (root.is-dark ? #151b26 : #f8fafc)))
+                    : (ta.pressed ? (root.is-dark ? #283346 : #cbd5e1) : (ta.has-hover ? (root.is-dark ? #232c3d : #e2e8f0) : (root.is-dark ? #1c2432 : #ffffff)));
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        font-size: root.kind == "num" ? 15px : 13px;
+        font-weight: (root.kind == "primary" || root.kind == "num") ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.kind == "primary"
+            ? #ffffff
+            : root.kind == "danger"
+                ? (root.is-dark ? #fca5a5 : #b91c1c)
+                : root.kind == "op"
+                    ? (root.is-dark ? #93c5fd : #1d4ed8)
+                    : (root.is-dark ? #e2e8f0 : #0f172a);
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Calcy 2.0 — Scientific Calculator";
+    min-width: 980px;
+    min-height: 680px;
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    background: root.is-dark ? #0f131a : #f4f6f9;
+
+    in-out property <int> active-page: 0;
+    in-out property <bool> is-dark: true;
+    in property <string> angle-label: "RAD";
+    in property <string> numeric-label: "STD";
+    in property <string> format-label: "AUTO";
+    in property <int> precision: 12;
+
+    in-out property <string> expression: "";
+    in property <string> result-text: "0";
+    in property <string> approx-hint: "";
+    in property <string> exact-badge: "READY";
+    in property <string> type-badge: "STANDARD";
+    in property <bool> is-error: false;
+    in property <string> status-message: "Ready";
+
+    in property <[SlintHistoryEntry]> history-model: [];
+    in property <[SlintVarEntry]> variables-model: [];
+    in property <[SlintFuncEntry]> functions-model: [];
+    in-out property <string> func-search: "";
+
+    // Converter state
+    in property <[string]> unit-categories: [];
+    in-out property <int> selected-category-idx: 0;
+    in property <[string]> category-units: [];
+    in-out property <int> from-unit-idx: 0;
+    in-out property <int> to-unit-idx: 1;
+    in-out property <string> conv-input: "100";
+    in property <string> conv-output: "212 F";
+    in property <string> conv-detail: "";
+    in property <bool> conv-error: false;
+
+    // Matrix state
+    in-out property <string> matrix-a: "[4, 7; 2, 6]";
+    in-out property <string> matrix-b: "[1, 0; 0, 1]";
+    in property <string> matrix-output: "Select a matrix operation below.";
+    in property <bool> matrix-error: false;
+
+    // Statistics state
+    in-out property <string> stats-input: "[2, 4, 4, 4, 5, 5, 7, 9]";
+    in property <string> stats-output: "Click Analyze Sample to inspect descriptive statistics.";
+    in property <bool> stats-error: false;
+    in-out property <string> dist-expr: "normal_cdf(1.96, 0, 1)";
+    in property <string> dist-output: "0.975002104852";
+
+    callback evaluate-clicked(string);
+    callback append-token(string);
+    callback backspace-clicked();
+    callback clear-entry-clicked();
+    callback clear-all-clicked();
+    callback toggle-angle();
+    callback cycle-numeric();
+    callback select-numeric(string);
+    callback cycle-format();
+    callback step-precision(int);
+    callback set-precision-preset(int);
+    callback toggle-theme();
+    callback recall-history(int);
+    callback insert-variable(string);
+    callback clear-history-clicked();
+    callback clear-vars-clicked();
+    callback save-settings-clicked();
+    callback reset-settings-clicked();
+    callback filter-functions(string);
+    callback select-unit-category(int);
+    callback convert-units(string, int, int);
+    callback swap-units();
+    callback run-matrix(string, string, string);
+    callback run-stats(string);
+    callback run-dist(string);
+
+    // Sync Slint built-in Fluent widgets (LineEdit, ComboBox, ScrollView) with Dark/Light state.
+    init => {
+        Palette.color-scheme = root.is-dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    changed is-dark => {
+        Palette.color-scheme = root.is-dark ? ColorScheme.dark : ColorScheme.light;
+    }
+
+    property <color> surface: root.is-dark ? #171c26 : #ffffff;
+    property <color> surface-alt: root.is-dark ? #131820 : #f8fafc;
+    property <color> border-col: root.is-dark ? #263042 : #cbd5e1;
+    property <color> text-primary: root.is-dark ? #e6edf5 : #0f172a;
+    property <color> text-muted: root.is-dark ? #94a3b8 : #64748b;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+
+        // Top Instrument Toolbar
+        Rectangle {
+            height: 48px;
+            border-radius: 10px;
+            background: root.surface;
+            border-width: 1px;
+            border-color: root.border-col;
+
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 12px;
+                spacing: 8px;
+
+                Text {
+                    text: "Calcy";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: root.is-dark ? #f8fafc : #0f172a;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "2.0";
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: #3b82f6;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                ModePill {
+                    label: "Angle: " + root.angle-label;
+                    is-dark: root.is-dark;
+                    clicked => { root.toggle-angle(); }
+                }
+                ModePill {
+                    label: "Mode: " + root.numeric-label;
+                    is-dark: root.is-dark;
+                    active: root.numeric-label != "STD";
+                    clicked => { root.cycle-numeric(); }
+                }
+                ModePill {
+                    label: "Fmt: " + root.format-label;
+                    is-dark: root.is-dark;
+                    clicked => { root.cycle-format(); }
+                }
+
+                // Precision stepper
+                Rectangle {
+                    height: 30px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.border-col;
+                    background: root.is-dark ? #131820 : #f8fafc;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 6px;
+                        TouchArea {
+                            width: 18px;
+                            mouse-cursor: pointer;
+                            clicked => { root.step-precision(-1); }
+                            Text {
+                                text: "-";
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                color: root.text-primary;
+                            }
+                        }
+                        Text {
+                            text: "Prec " + root.precision;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                            color: root.text-primary;
+                        }
+                        TouchArea {
+                            width: 18px;
+                            mouse-cursor: pointer;
+                            clicked => { root.step-precision(1); }
+                            Text {
+                                text: "+";
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                color: root.text-primary;
+                            }
+                        }
+                    }
+                }
+
+                ModePill {
+                    label: root.is-dark ? "Dark" : "Light";
+                    is-dark: root.is-dark;
+                    clicked => { root.toggle-theme(); }
+                }
+            }
+        }
+
+        // Main 3-column Body
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            // Left Navigation Rail
+            Rectangle {
+                width: 162px;
+                border-radius: 10px;
+                background: root.surface;
+                border-width: 1px;
+                border-color: root.border-col;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+
+                    Text {
+                        text: "WORKSPACE";
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        color: root.text-muted;
+                        height: 22px;
+                        vertical-alignment: center;
+                    }
+
+                    NavTab { label: "Calculator"; selected: root.active-page == 0; is-dark: root.is-dark; clicked => { root.active-page = 0; } }
+                    NavTab { label: "Unit Converter"; selected: root.active-page == 1; is-dark: root.is-dark; clicked => { root.active-page = 1; } }
+                    NavTab { label: "Matrices"; selected: root.active-page == 2; is-dark: root.is-dark; clicked => { root.active-page = 2; } }
+                    NavTab { label: "Statistics"; selected: root.active-page == 3; is-dark: root.is-dark; clicked => { root.active-page = 3; } }
+                    NavTab { label: "Functions"; selected: root.active-page == 4; is-dark: root.is-dark; clicked => { root.active-page = 4; } }
+                    NavTab { label: "Settings"; selected: root.active-page == 5; is-dark: root.is-dark; clicked => { root.active-page = 5; } }
+
+                    Rectangle { vertical-stretch: 1; }
+
+                    Text {
+                        text: "Engine: calcy-core\nPure Rust 2.0";
+                        font-size: 11px;
+                        color: root.text-muted;
+                    }
+                }
+            }
+
+            // Center Workspace
+            Rectangle {
+                horizontal-stretch: 1;
+                vertical-stretch: 1;
+
+                // PAGE 0: Scientific Calculator
+                if root.active-page == 0 : VerticalLayout {
+                    spacing: 10px;
+
+                    // Display Readout Card
+                    Rectangle {
+                        border-radius: 10px;
+                        background: root.surface;
+                        border-width: 1px;
+                        border-color: root.is-error ? #ef4444 : root.border-col;
+
+                        VerticalLayout {
+                            padding: 14px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Rectangle {
+                                    height: 22px;
+                                    min-width: 62px;
+                                    border-radius: 5px;
+                                    background: root.is-error
+                                        ? #7f1d1d
+                                        : (root.exact-badge == "EXACT" ? #065f46 : (root.exact-badge == "UNIT" ? #1e3a8a : (root.is-dark ? #1e293b : #e2e8f0)));
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        Text {
+                                            text: root.exact-badge;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                            color: (root.is-error || root.exact-badge == "EXACT" || root.exact-badge == "UNIT")
+                                                ? #ffffff
+                                                : root.text-primary;
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 22px;
+                                    min-width: 68px;
+                                    border-radius: 5px;
+                                    background: root.is-dark ? #131820 : #f1f5f9;
+                                    border-width: 1px;
+                                    border-color: root.border-col;
+                                    HorizontalLayout {
+                                        padding-left: 8px;
+                                        padding-right: 8px;
+                                        Text {
+                                            text: root.type-badge;
+                                            font-size: 10px;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                            color: root.text-muted;
+                                        }
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: root.approx-hint;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    color: root.text-muted;
+                                }
+                            }
+
+                            expr-input := LineEdit {
+                                text <=> root.expression;
+                                placeholder-text: "Enter expression (e.g. integrate(sin(x), x, 0, pi), det([1,2;3,4]), 100 km to mi)";
+                                font-size: 15px;
+                                height: 38px;
+                                accepted(val) => { root.evaluate-clicked(val); }
+                            }
+
+                            Text {
+                                text: root.result-text;
+                                font-size: root.is-error ? 15px : 28px;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                                horizontal-alignment: right;
+                                color: root.is-error
+                                    ? #f87171
+                                    : (root.exact-badge == "EXACT"
+                                        ? (root.is-dark ? #34d399 : #059669)
+                                        : root.text-primary);
+                            }
+                        }
+                    }
+
+                    // Scientific Keypad Card
+                    Rectangle {
+                        vertical-stretch: 1;
+                        border-radius: 10px;
+                        background: root.surface;
+                        border-width: 1px;
+                        border-color: root.border-col;
+
+                        GridLayout {
+                            padding: 12px;
+                            spacing: 6px;
+
+                            // Row 0: Constants & Clear
+                            Row {
+                                CalcKey { label: "pi"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("pi"); } }
+                                CalcKey { label: "e"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("e"); } }
+                                CalcKey { label: "tau"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("tau"); } }
+                                CalcKey { label: "phi"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("phi"); } }
+                                CalcKey { label: "i"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("i"); } }
+                                CalcKey { label: "CE"; kind: "danger"; is-dark: root.is-dark; clicked => { root.clear-entry-clicked(); } }
+                                CalcKey { label: "AC"; kind: "danger"; is-dark: root.is-dark; clicked => { root.clear-all-clicked(); } }
+                            }
+
+                            // Row 1: Trig & Log
+                            Row {
+                                CalcKey { label: "sin"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("sin("); } }
+                                CalcKey { label: "cos"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("cos("); } }
+                                CalcKey { label: "tan"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("tan("); } }
+                                CalcKey { label: "ln"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("ln("); } }
+                                CalcKey { label: "log10"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("log("); } }
+                                CalcKey { label: "exp"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("exp("); } }
+                                CalcKey { label: "<-"; kind: "danger"; is-dark: root.is-dark; clicked => { root.backspace-clicked(); } }
+                            }
+
+                            // Row 2: Inverse Trig / Grouping
+                            Row {
+                                CalcKey { label: "asin"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("asin("); } }
+                                CalcKey { label: "acos"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("acos("); } }
+                                CalcKey { label: "atan"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("atan("); } }
+                                CalcKey { label: "sqrt"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("sqrt("); } }
+                                CalcKey { label: "("; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token("("); } }
+                                CalcKey { label: ")"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(")"); } }
+                                CalcKey { label: "/"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" / "); } }
+                            }
+
+                            // Row 3: Calculus + 7 8 9 *
+                            Row {
+                                CalcKey { label: "diff"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("diff("); } }
+                                CalcKey { label: "int"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("integrate("); } }
+                                CalcKey { label: "solve"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("solve("); } }
+                                CalcKey { label: "7"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("7"); } }
+                                CalcKey { label: "8"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("8"); } }
+                                CalcKey { label: "9"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("9"); } }
+                                CalcKey { label: "*"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" * "); } }
+                            }
+
+                            // Row 4: Matrix/Stats + 4 5 6 -
+                            Row {
+                                CalcKey { label: "det"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("det("); } }
+                                CalcKey { label: "inv"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("inv("); } }
+                                CalcKey { label: "^"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token("^"); } }
+                                CalcKey { label: "4"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("4"); } }
+                                CalcKey { label: "5"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("5"); } }
+                                CalcKey { label: "6"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("6"); } }
+                                CalcKey { label: "-"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" - "); } }
+                            }
+
+                            // Row 5: Combinatorics + 1 2 3 +
+                            Row {
+                                CalcKey { label: "n!"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("!"); } }
+                                CalcKey { label: "nCr"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("nCr("); } }
+                                CalcKey { label: "abs"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("abs("); } }
+                                CalcKey { label: "1"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("1"); } }
+                                CalcKey { label: "2"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("2"); } }
+                                CalcKey { label: "3"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("3"); } }
+                                CalcKey { label: "+"; kind: "op"; is-dark: root.is-dark; clicked => { root.append-token(" + "); } }
+                            }
+
+                            // Row 6: Vectors/Ans + 0 . , =
+                            Row {
+                                CalcKey { label: "ans"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("ans"); } }
+                                CalcKey { label: "["; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("["); } }
+                                CalcKey { label: "]"; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token("]"); } }
+                                CalcKey { label: "0"; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("0"); } }
+                                CalcKey { label: "."; kind: "num"; is-dark: root.is-dark; clicked => { root.append-token("."); } }
+                                CalcKey { label: ","; kind: "fn"; is-dark: root.is-dark; clicked => { root.append-token(", "); } }
+                                CalcKey { label: "="; kind: "primary"; is-dark: root.is-dark; clicked => { root.evaluate-clicked(root.expression); } }
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 1: Unit Converter (12 Physical Domains)
+                if root.active-page == 1 : Rectangle {
+                    border-radius: 10px;
+                    background: root.surface;
+                    border-width: 1px;
+                    border-color: root.border-col;
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 14px;
+                        alignment: start;
+
+                        Text {
+                            text: "Unit Converter (12 Categories)";
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: root.text-primary;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "Category:";
+                                width: 85px;
+                                vertical-alignment: center;
+                                color: root.text-muted;
+                            }
+                            ComboBox {
+                                model: root.unit-categories;
+                                current-index <=> root.selected-category-idx;
+                                selected => { root.select-unit-category(root.selected-category-idx); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "Value:";
+                                width: 85px;
+                                vertical-alignment: center;
+                                color: root.text-muted;
+                            }
+                            LineEdit {
+                                text <=> root.conv-input;
+                                font-size: 15px;
+                                edited(v) => { root.convert-units(v, root.from-unit-idx, root.to-unit-idx); }
+                                accepted(v) => { root.convert-units(v, root.from-unit-idx, root.to-unit-idx); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "From"; font-size: 12px; color: root.text-muted; }
+                                ComboBox {
+                                    model: root.category-units;
+                                    current-index <=> root.from-unit-idx;
+                                    selected => { root.convert-units(root.conv-input, root.from-unit-idx, root.to-unit-idx); }
+                                }
+                            }
+                            VerticalLayout {
+                                width: 72px;
+                                alignment: end;
+                                ModePill {
+                                    label: "<->";
+                                    is-dark: root.is-dark;
+                                    clicked => { root.swap-units(); }
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text { text: "To"; font-size: 12px; color: root.text-muted; }
+                                ComboBox {
+                                    model: root.category-units;
+                                    current-index <=> root.to-unit-idx;
+                                    selected => { root.convert-units(root.conv-input, root.from-unit-idx, root.to-unit-idx); }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 110px;
+                            border-radius: 8px;
+                            background: root.surface-alt;
+                            border-width: 1px;
+                            border-color: root.conv-error ? #ef4444 : root.border-col;
+                            VerticalLayout {
+                                padding: 16px;
+                                spacing: 6px;
+                                Text {
+                                    text: root.conv-output;
+                                    font-size: 26px;
+                                    font-weight: 700;
+                                    color: root.conv-error ? #f87171 : (root.is-dark ? #34d399 : #059669);
+                                }
+                                Text {
+                                    text: root.conv-detail;
+                                    font-size: 13px;
+                                    color: root.text-muted;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 2: Matrices & Vectors
+                if root.active-page == 2 : Rectangle {
+                    border-radius: 10px;
+                    background: root.surface;
+                    border-width: 1px;
+                    border-color: root.border-col;
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+                        alignment: start;
+
+                        Text {
+                            text: "Matrix & Linear Algebra Studio";
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: root.text-primary;
+                        }
+                        Text {
+                            text: "Use semicolons for rows, e.g. [4, 7; 2, 6], or vectors [1, 2, 3].";
+                            font-size: 12px;
+                            color: root.text-muted;
+                        }
+
+                        Text { text: "Matrix A"; font-size: 12px; color: root.text-muted; }
+                        LineEdit { text <=> root.matrix-a; font-size: 14px; }
+
+                        Text { text: "Matrix B"; font-size: 12px; color: root.text-muted; }
+                        LineEdit { text <=> root.matrix-b; font-size: 14px; }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            CalcKey { label: "det(A)"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "det"); } }
+                            CalcKey { label: "inv(A)"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "inv"); } }
+                            CalcKey { label: "transpose"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "transpose"); } }
+                            CalcKey { label: "trace(A)"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "trace"); } }
+                            CalcKey { label: "eig(A)"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "eig"); } }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            CalcKey { label: "norm(A)"; kind: "fn"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "norm"); } }
+                            CalcKey { label: "A + B"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "add"); } }
+                            CalcKey { label: "A - B"; kind: "op"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "sub"); } }
+                            CalcKey { label: "A * B"; kind: "primary"; is-dark: root.is-dark; horizontal-stretch: 1; clicked => { root.run-matrix(root.matrix-a, root.matrix-b, "mul"); } }
+                        }
+
+                        Rectangle {
+                            min-height: 110px;
+                            border-radius: 8px;
+                            background: root.surface-alt;
+                            border-width: 1px;
+                            border-color: root.matrix-error ? #ef4444 : root.border-col;
+                            VerticalLayout {
+                                padding: 14px;
+                                Text {
+                                    text: root.matrix-output;
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                    wrap: word-wrap;
+                                    color: root.matrix-error ? #f87171 : root.text-primary;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 3: Statistics & Probability
+                if root.active-page == 3 : Rectangle {
+                    border-radius: 10px;
+                    background: root.surface;
+                    border-width: 1px;
+                    border-color: root.border-col;
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+                        alignment: start;
+
+                        Text {
+                            text: "Statistics & Probability";
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: root.text-primary;
+                        }
+                        Text { text: "Sample Observations (comma-separated or vector)"; font-size: 12px; color: root.text-muted; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                text <=> root.stats-input;
+                                horizontal-stretch: 1;
+                                accepted(v) => { root.run-stats(v); }
+                            }
+                            ModePill {
+                                label: "Analyze Sample";
+                                active: true;
+                                is-dark: root.is-dark;
+                                clicked => { root.run-stats(root.stats-input); }
+                            }
+                        }
+
+                        Rectangle {
+                            min-height: 105px;
+                            border-radius: 8px;
+                            background: root.surface-alt;
+                            border-width: 1px;
+                            border-color: root.stats-error ? #ef4444 : root.border-col;
+                            VerticalLayout {
+                                padding: 14px;
+                                Text {
+                                    text: root.stats-output;
+                                    font-size: 14px;
+                                    wrap: word-wrap;
+                                    color: root.stats-error ? #f87171 : root.text-primary;
+                                }
+                            }
+                        }
+
+                        Text { text: "Probability Distribution Expression"; font-size: 12px; color: root.text-muted; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit {
+                                text <=> root.dist-expr;
+                                horizontal-stretch: 1;
+                                accepted(v) => { root.run-dist(v); }
+                            }
+                            ModePill {
+                                label: "Evaluate";
+                                active: true;
+                                is-dark: root.is-dark;
+                                clicked => { root.run-dist(root.dist-expr); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            ModePill { label: "normal_cdf(1.96,0,1)"; is-dark: root.is-dark; clicked => { root.dist-expr = "normal_cdf(1.96, 0, 1)"; root.run-dist(root.dist-expr); } }
+                            ModePill { label: "normal_pdf(0,0,1)"; is-dark: root.is-dark; clicked => { root.dist-expr = "normal_pdf(0, 0, 1)"; root.run-dist(root.dist-expr); } }
+                            ModePill { label: "binomial_pmf(3,10,0.5)"; is-dark: root.is-dark; clicked => { root.dist-expr = "binomial_pmf(3, 10, 0.5)"; root.run-dist(root.dist-expr); } }
+                        }
+                        Rectangle {
+                            height: 54px;
+                            border-radius: 8px;
+                            background: root.surface-alt;
+                            border-width: 1px;
+                            border-color: root.border-col;
+                            VerticalLayout {
+                                padding: 12px;
+                                Text {
+                                    text: root.dist-output;
+                                    font-size: 16px;
+                                    font-weight: 700;
+                                    color: root.is-dark ? #60a5fa : #1d4ed8;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 4: Function Browser
+                if root.active-page == 4 : Rectangle {
+                    border-radius: 10px;
+                    background: root.surface;
+                    border-width: 1px;
+                    border-color: root.border-col;
+
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: "Built-in Functions";
+                                font-size: 17px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: root.text-primary;
+                            }
+                            LineEdit {
+                                text <=> root.func-search;
+                                placeholder-text: "Filter functions (sin, det, integrate, normal...)";
+                                horizontal-stretch: 1;
+                                edited(q) => { root.filter-functions(q); }
+                            }
+                        }
+
+                        ScrollView {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                spacing: 4px;
+                                for fn-item in root.functions-model : Rectangle {
+                                    height: 44px;
+                                    border-radius: 6px;
+                                    background: fn-ta.has-hover
+                                        ? (root.is-dark ? #1e2634 : #eff6ff)
+                                        : root.surface-alt;
+                                    border-width: 1px;
+                                    border-color: root.border-col;
+
+                                    fn-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.append-token(fn-item.name + "(");
+                                            root.active-page = 0;
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 12px;
+                                        Text {
+                                            width: 190px;
+                                            text: fn-item.signature;
+                                            font-size: 13px;
+                                            font-weight: 700;
+                                            vertical-alignment: center;
+                                            color: root.is-dark ? #60a5fa : #1d4ed8;
+                                        }
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: fn-item.summary;
+                                            font-size: 12px;
+                                            vertical-alignment: center;
+                                            color: root.text-muted;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // PAGE 5: Settings
+                if root.active-page == 5 : Rectangle {
+                    border-radius: 10px;
+                    background: root.surface;
+                    border-width: 1px;
+                    border-color: root.border-col;
+
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 14px;
+                        alignment: start;
+
+                        Text {
+                            text: "Engine & Display Settings";
+                            font-size: 18px;
+                            font-weight: 700;
+                            color: root.text-primary;
+                        }
+
+                        Text { text: "Numeric Evaluation Mode"; font-size: 12px; color: root.text-muted; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ModePill { label: "Standard (f64)"; active: root.numeric-label == "STD"; is-dark: root.is-dark; clicked => { root.select-numeric("standard"); } }
+                            ModePill { label: "BigFloat (Arbitrary)"; active: root.numeric-label == "BIG"; is-dark: root.is-dark; clicked => { root.select-numeric("bigfloat"); } }
+                            ModePill { label: "Rational (Exact)"; active: root.numeric-label == "RAT"; is-dark: root.is-dark; clicked => { root.select-numeric("rational"); } }
+                            ModePill { label: "Complex (a+bi)"; active: root.numeric-label == "CMP"; is-dark: root.is-dark; clicked => { root.select-numeric("complex"); } }
+                        }
+
+                        Text { text: "Precision Presets (auto-enables BigFloat > 17 digits)"; font-size: 12px; color: root.text-muted; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ModePill { label: "12 digits"; active: root.precision == 12; is-dark: root.is-dark; clicked => { root.set-precision-preset(12); } }
+                            ModePill { label: "40 digits"; active: root.precision == 40; is-dark: root.is-dark; clicked => { root.set-precision-preset(40); } }
+                            ModePill { label: "100 digits"; active: root.precision == 100; is-dark: root.is-dark; clicked => { root.set-precision-preset(100); } }
+                            ModePill { label: "200 digits"; active: root.precision == 200; is-dark: root.is-dark; clicked => { root.set-precision-preset(200); } }
+                        }
+
+                        Text { text: "Angle & Format"; font-size: 12px; color: root.text-muted; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ModePill { label: "Angle: " + root.angle-label; is-dark: root.is-dark; clicked => { root.toggle-angle(); } }
+                            ModePill { label: "Format: " + root.format-label; is-dark: root.is-dark; clicked => { root.cycle-format(); } }
+                            ModePill { label: root.is-dark ? "Theme: Dark" : "Theme: Light"; is-dark: root.is-dark; clicked => { root.toggle-theme(); } }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            ModePill { label: "Save Settings to Disk"; active: true; is-dark: root.is-dark; clicked => { root.save-settings-clicked(); } }
+                            ModePill { label: "Restore Defaults"; is-dark: root.is-dark; clicked => { root.reset-settings-clicked(); } }
+                        }
+                    }
+                }
+            }
+
+            // Right Inspector Drawer (History Tape + Variables)
+            Rectangle {
+                width: 265px;
+                border-radius: 10px;
+                background: root.surface;
+                border-width: 1px;
+                border-color: root.border-col;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+
+                    // History Section
+                    HorizontalLayout {
+                        Text {
+                            text: "HISTORY";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: root.text-muted;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        TouchArea {
+                            width: 40px;
+                            height: 20px;
+                            mouse-cursor: pointer;
+                            clicked => { root.clear-history-clicked(); }
+                            Text {
+                                text: "Clear";
+                                font-size: 11px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                                color: #3b82f6;
+                            }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 2;
+                        VerticalLayout {
+                            spacing: 4px;
+                            for entry[idx] in root.history-model : Rectangle {
+                                border-radius: 6px;
+                                background: h-ta.has-hover
+                                    ? (root.is-dark ? #1e2634 : #eff6ff)
+                                    : root.surface-alt;
+                                border-width: 1px;
+                                border-color: root.border-col;
+                                h-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.recall-history(idx); }
+                                }
+                                VerticalLayout {
+                                    padding: 7px;
+                                    spacing: 2px;
+                                    Text {
+                                        text: entry.expression;
+                                        font-size: 11px;
+                                        color: root.text-muted;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: (entry.is-error ? "! " : "= ") + entry.output;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        color: entry.is-error ? #f87171 : (root.is-dark ? #34d399 : #059669);
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: root.border-col;
+                    }
+
+                    // Variables Section
+                    HorizontalLayout {
+                        Text {
+                            text: "VARIABLES";
+                            font-size: 11px;
+                            font-weight: 700;
+                            color: root.text-muted;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        TouchArea {
+                            width: 40px;
+                            height: 20px;
+                            mouse-cursor: pointer;
+                            clicked => { root.clear-vars-clicked(); }
+                            Text {
+                                text: "Clear";
+                                font-size: 11px;
+                                horizontal-alignment: right;
+                                vertical-alignment: center;
+                                color: #3b82f6;
+                            }
+                        }
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        VerticalLayout {
+                            spacing: 4px;
+                            for v in root.variables-model : Rectangle {
+                                height: 28px;
+                                border-radius: 5px;
+                                background: v-ta.has-hover
+                                    ? (root.is-dark ? #1e2634 : #eff6ff)
+                                    : root.surface-alt;
+                                v-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.insert-variable(v.name); }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 6px;
+                                    Text {
+                                        text: v.name;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                        color: #3b82f6;
+                                    }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: "= " + v.value;
+                                        font-size: 12px;
+                                        vertical-alignment: center;
+                                        horizontal-alignment: right;
+                                        color: root.text-primary;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bottom Status Bar
+        HorizontalLayout {
+            height: 20px;
+            padding-left: 4px;
+            padding-right: 4px;
+            Text {
+                text: root.status-message;
+                font-size: 11px;
+                color: root.is-error ? #f87171 : root.text-muted;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Text {
+                text: "Calcy Desktop v2.0.0";
+                font-size: 11px;
+                color: root.text-muted;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

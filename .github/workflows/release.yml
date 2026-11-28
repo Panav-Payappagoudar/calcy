@@ -8,6 +8,9 @@ on:
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   build:
     name: Build (${{ matrix.target }})
@@ -15,98 +18,97 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
             archive: tar.gz
-          - target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
-            archive: tar.gz
-            cross_gcc: true
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
+            bin_ext: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
             archive: zip
-          - target: aarch64-pc-windows-msvc
-            os: windows-latest
-            archive: zip
-          - target: x86_64-apple-darwin
-            os: macos-latest
+            bin_ext: ".exe"
+          - os: macos-latest
+            target: x86_64-apple-darwin
             archive: tar.gz
-          - target: aarch64-apple-darwin
-            os: macos-latest
+            bin_ext: ""
+          - os: macos-latest
+            target: aarch64-apple-darwin
             archive: tar.gz
-
+            bin_ext: ""
     runs-on: ${{ matrix.os }}
-
     steps:
       - uses: actions/checkout@v4
-
+      - name: Install Slint Linux system libraries
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libfreetype-dev libxkbcommon-dev \
+            libx11-dev libwayland-dev libxcb-shape0-dev libxcb-xfixes0-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install ARM64 Linux cross-linker
-        if: matrix.cross_gcc
-        run: sudo apt-get update && sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Build calcy-cli and calcy-desktop release binaries
+        run: cargo build --release --locked --target ${{ matrix.target }} -p calcy-cli -p calcy-desktop
 
-      - name: Build release binary
-        env:
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
-          CC_aarch64_unknown_linux_gnu: aarch64-linux-gnu-gcc
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Package Unix archive
-        if: matrix.archive == 'tar.gz'
+      - name: Package release archives (Unix)
+        if: matrix.os != 'windows-latest'
         shell: bash
         run: |
-          stage="calcy-${{ github.ref_name }}-${{ matrix.target }}"
-          mkdir -p "$stage"
-          cp "target/${{ matrix.target }}/release/calcy" "$stage/"
-          cp README.md LICENSE "$stage/"
-          tar -czf "${stage}.tar.gz" "$stage"
-          sha256sum "${stage}.tar.gz" > "${stage}.tar.gz.sha256"
+          mkdir -p dist
+          cli_stage="calcy-${{ github.ref_name }}-${{ matrix.target }}"
+          mkdir -p "$cli_stage"
+          cp "target/${{ matrix.target }}/release/calcy" "$cli_stage/calcy"
+          cp README.md LICENSE "$cli_stage/"
+          tar -czf "dist/${cli_stage}.tar.gz" "$cli_stage"
 
-      - name: Package Windows archive
-        if: matrix.archive == 'zip'
+          desk_stage="calcy-desktop-${{ github.ref_name }}-${{ matrix.target }}"
+          mkdir -p "$desk_stage"
+          cp "target/${{ matrix.target }}/release/calcy-desktop" "$desk_stage/calcy-desktop"
+          cp README.md LICENSE "$desk_stage/"
+          tar -czf "dist/${desk_stage}.tar.gz" "$desk_stage"
+
+      - name: Package release archives (Windows)
+        if: matrix.os == 'windows-latest'
         shell: pwsh
         run: |
-          $stage = "calcy-${{ github.ref_name }}-${{ matrix.target }}"
-          New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          Copy-Item "target\${{ matrix.target }}\release\calcy.exe" "$stage\"
-          Copy-Item "README.md", "LICENSE" "$stage\"
-          Compress-Archive -Path "$stage\*" -DestinationPath "$stage.zip" -Force
-          $hash = (Get-FileHash "$stage.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $stage.zip" | Out-File -Encoding ascii "$stage.zip.sha256"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $cliAsset = "calcy-${{ github.ref_name }}-${{ matrix.target }}.zip"
+          Compress-Archive -Path "target\${{ matrix.target }}\release\calcy.exe","README.md","LICENSE" -DestinationPath "dist\$cliAsset"
+          $deskAsset = "calcy-desktop-${{ github.ref_name }}-${{ matrix.target }}.zip"
+          Compress-Archive -Path "target\${{ matrix.target }}\release\calcy-desktop.exe","README.md","LICENSE" -DestinationPath "dist\$deskAsset"
 
-      - name: Upload release artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: dist-${{ matrix.target }}
-          path: |
-            calcy-*.tar.gz
-            calcy-*.tar.gz.sha256
-            calcy-*.zip
-            calcy-*.zip.sha256
+          name: release-${{ matrix.target }}
+          path: dist/*
 
-  release:
+  publish:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          path: artifacts
           merge-multiple: true
 
-      - name: Generate combined SHA256SUMS.txt
+      - name: Generate SHA256SUMS.txt
         shell: bash
         run: |
-          cd dist
+          cd artifacts
           sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          for f in *.tar.gz *.zip; do
+            sha256sum "$f" > "${f}.sha256"
+          done
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: dist/*
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.zip
+            artifacts/*.sha256
+            artifacts/SHA256SUMS.txt
