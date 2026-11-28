@@ -7,8 +7,8 @@ use crate::engine::lexer::Lexer;
 use crate::engine::parser::Parser;
 use crate::engine::value::{AngleMode, F64Backend};
 use crate::repl::commands::{
-    COMMAND_NAMES, Command, ResetTarget, parse_command, render_constants, render_functions,
-    render_help, render_units,
+    COMMAND_NAMES, Command, ConfigAction, ResetTarget, parse_command, render_constants,
+    render_functions, render_help, render_units,
 };
 use crate::repl::history::{HistoryLog, clear_persistent_history};
 use crate::repl::variables::format_variables_report;
@@ -167,8 +167,7 @@ impl Session {
         raw_input: &str,
     ) -> Result<ExecutionOutcome, SessionError> {
         let normalized = collapse_line_continuations(raw_input);
-        let without_bom = normalized.strip_prefix('\u{FEFF}').unwrap_or(&normalized);
-        let stripped = strip_inline_comment(without_bom).trim();
+        let stripped = normalized.trim();
 
         if stripped.is_empty() {
             return Ok(ExecutionOutcome::Silent);
@@ -256,6 +255,18 @@ impl Session {
                 &self.env,
                 self.settings.format_options(),
             ))),
+            Command::Unset(name) => {
+                if self.env.remove_variable(&name).is_some() {
+                    self.sync_completion_vars();
+                    Ok(ExecutionOutcome::Message(format!(
+                        "Removed variable '{name}'."
+                    )))
+                } else {
+                    Err(SessionError::runtime(format!(
+                        "error: variable '{name}' is not defined"
+                    )))
+                }
+            }
             Command::Constants => Ok(ExecutionOutcome::Message(render_constants(
                 self.settings.format_options(),
             ))),
@@ -305,6 +316,8 @@ impl Session {
             Command::Units(filter) => {
                 Ok(ExecutionOutcome::Message(render_units(filter.as_deref())))
             }
+            Command::Base(expr_str) => self.handle_base(&expr_str),
+            Command::Config(action) => self.handle_config(action),
             Command::Theme(Some(theme)) => {
                 self.settings.theme = theme;
                 if self.interactive {
@@ -479,6 +492,76 @@ impl Session {
 
         Ok(())
     }
+
+    fn handle_base(&mut self, expr_str: &str) -> Result<ExecutionOutcome, SessionError> {
+        let tokens = Lexer::tokenize(expr_str).map_err(|e| SessionError {
+            message: format!("error: {e}"),
+            is_syntax: e.is_syntax_error(),
+        })?;
+        let ast = Parser::parse_tokens(tokens).map_err(|e| SessionError {
+            message: format!("error: {e}"),
+            is_syntax: e.is_syntax_error(),
+        })?;
+        let val = Evaluator::<F64Backend>::new()
+            .eval(&ast, &mut self.env)
+            .map_err(|e| SessionError {
+                message: format!("error: {e}"),
+                is_syntax: e.is_syntax_error(),
+            })?;
+
+        const MAX_EXACT_INT: f64 = 9_007_199_254_740_992.0;
+        if !val.is_finite() || val.fract() != 0.0 || val.abs() > MAX_EXACT_INT {
+            return Err(SessionError::runtime(
+                "error: base requires a finite integer within exact 53-bit f64 range",
+            ));
+        }
+
+        #[allow(clippy::cast_possible_truncation)]
+        let n = val as i64;
+        let abs = n.unsigned_abs();
+        let sign = if n < 0 { "-" } else { "" };
+
+        Ok(ExecutionOutcome::Message(format!(
+            "dec: {n}\nhex: {sign}0x{abs:x}\noct: {sign}0o{abs:o}\nbin: {sign}0b{abs:b}"
+        )))
+    }
+
+    fn handle_config(&self, action: ConfigAction) -> Result<ExecutionOutcome, SessionError> {
+        let resolved_path = self.config_path.clone().or_else(default_config_path);
+        match action {
+            ConfigAction::Path => Ok(ExecutionOutcome::Message(resolved_path.map_or_else(
+                || "No OS config directory available.".to_string(),
+                |p| p.display().to_string(),
+            ))),
+            ConfigAction::Show => {
+                let path_str =
+                    resolved_path.map_or_else(|| "(none)".to_string(), |p| p.display().to_string());
+                Ok(ExecutionOutcome::Message(format!(
+                    "Configuration:\n  path:          {path_str}\n  angle_mode:    {}\n  precision:     {}\n  number_format: {}\n  theme:         {}\n  history_size:  {}\n  show_banner:   {}",
+                    self.settings.angle_mode,
+                    self.settings.precision,
+                    self.settings.number_format,
+                    self.settings.theme,
+                    self.settings.history_size,
+                    self.settings.show_banner,
+                )))
+            }
+            ConfigAction::Save => {
+                let Some(path) = resolved_path else {
+                    return Err(SessionError::runtime(
+                        "error: no config directory available to save settings",
+                    ));
+                };
+                self.settings.save_to_path(&path).map_err(|err| {
+                    SessionError::runtime(format!("error: failed to save config: {err}"))
+                })?;
+                Ok(ExecutionOutcome::Message(format!(
+                    "Configuration saved to '{}'.",
+                    path.display()
+                )))
+            }
+        }
+    }
 }
 
 /// Strips inline `#` comments from an input line.
@@ -490,17 +573,23 @@ pub fn strip_inline_comment(line: &str) -> &str {
     }
 }
 
-/// Collapses trailing-`\` line continuations into a single space-separated line.
+/// Strips UTF-8 BOM and per-line `#` comments, then collapses trailing-`\` line continuations.
 #[must_use]
 pub fn collapse_line_continuations(input: &str) -> String {
-    if !input.contains('\n') {
-        return input.to_string();
-    }
     let mut out = String::with_capacity(input.len());
-    for part in input.split('\n') {
-        let trimmed_cr = part.strip_suffix('\r').unwrap_or(part);
-        let segment = trimmed_cr.trim_end();
-        let segment = segment.strip_suffix('\\').unwrap_or(trimmed_cr);
+    for (idx, part) in input.split('\n').enumerate() {
+        let no_cr = part.strip_suffix('\r').unwrap_or(part);
+        let no_bom = if idx == 0 {
+            no_cr.strip_prefix('\u{FEFF}').unwrap_or(no_cr)
+        } else {
+            no_cr
+        };
+        let no_comment = strip_inline_comment(no_bom);
+        let trimmed_end = no_comment.trim_end();
+        let segment = trimmed_end.strip_suffix('\\').unwrap_or(no_comment).trim();
+        if segment.is_empty() {
+            continue;
+        }
         if !out.is_empty() {
             out.push(' ');
         }
@@ -648,7 +737,8 @@ impl Highlighter for CalcyHelper {
 
 impl Validator for CalcyHelper {
     fn validate(&self, ctx: &mut ValidationContext<'_>) -> rustyline::Result<ValidationResult> {
-        let trimmed = ctx.input().trim_end_matches([' ', '\t', '\r']);
+        let last_line = ctx.input().rsplit('\n').next().unwrap_or("");
+        let trimmed = strip_inline_comment(last_line).trim_end_matches([' ', '\t', '\r']);
         if trimmed.ends_with('\\') {
             Ok(ValidationResult::Incomplete)
         } else {

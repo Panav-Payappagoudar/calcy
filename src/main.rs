@@ -1,6 +1,6 @@
 use calcy::cli::CliArgs;
 use calcy::config::{Settings, default_config_path, default_history_path};
-use calcy::repl::session::{ExecutionOutcome, Session, SessionError};
+use calcy::repl::session::{ExecutionOutcome, Session, SessionError, strip_inline_comment};
 use clap::Parser;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal};
@@ -199,7 +199,7 @@ fn run_line_stream<R: BufRead>(reader: R, source_path: Option<&Path>, session: &
         }
         pending.push_str(&line);
 
-        let trimmed = line.trim_end_matches([' ', '\t', '\r']);
+        let trimmed = strip_inline_comment(&line).trim_end_matches([' ', '\t', '\r']);
         if trimmed.ends_with('\\') {
             continue;
         }

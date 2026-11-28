@@ -135,6 +135,7 @@ fn rejects_malformed_expressions_and_excessive_depth() {
         "1 + x = 2",
         "pi = 3",
         "ans = 5",
+        "sin = 5",
     ];
 
     for expr in invalid {

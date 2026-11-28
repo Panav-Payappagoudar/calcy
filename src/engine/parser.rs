@@ -111,7 +111,9 @@ impl Parser {
                 if op_tok.kind == TokenKind::Assign {
                     let name = match lhs {
                         Expr::Variable(var_name) => {
-                            if constants::is_reserved_name(&var_name) {
+                            if constants::is_reserved_name(&var_name)
+                                || functions::exists(&var_name)
+                            {
                                 return Err(EngineError::ReservedIdentifier(var_name));
                             }
                             var_name

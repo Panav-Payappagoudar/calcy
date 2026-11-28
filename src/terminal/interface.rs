@@ -1,15 +1,22 @@
 use crate::engine::value::AngleMode;
+use crate::repl::commands::render_help;
 use crate::repl::session::{ExecutionOutcome, Session};
 use crate::terminal::formatting::{
     FormatOptions, MAX_PRECISION, MIN_PRECISION, NumberFormat, format_number,
 };
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Position};
+use ratatui::layout::{Constraint, Direction, Layout, Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph, Wrap};
+use ratatui::widgets::{Block, Borders, Clear, List, ListItem, Paragraph, Wrap};
 use std::io;
+
+struct Overlay {
+    title: String,
+    lines: Vec<String>,
+    scroll: usize,
+}
 
 struct TuiState {
     input: String,
@@ -21,6 +28,8 @@ struct TuiState {
     scroll_from_bottom: usize,
     /// Transient status or command output banner shown above input.
     status_line: Option<(String, bool)>,
+    /// Optional scrollable modal for multi-line command output and F1 help.
+    overlay: Option<Overlay>,
 }
 
 impl TuiState {
@@ -31,6 +40,7 @@ impl TuiState {
             history_cursor: None,
             scroll_from_bottom: 0,
             status_line: None,
+            overlay: None,
         }
     }
 
@@ -72,6 +82,14 @@ impl TuiState {
         self.cursor_chars = text.chars().count();
         self.input = text;
     }
+
+    fn open_overlay(&mut self, title: impl Into<String>, content: &str) {
+        self.overlay = Some(Overlay {
+            title: title.into(),
+            lines: content.lines().map(str::to_string).collect(),
+            scroll: 0,
+        });
+    }
 }
 
 /// Launches the optional full-screen Ratatui calculator dashboard.
@@ -96,6 +114,35 @@ pub fn run_tui(session: &mut Session) -> io::Result<()> {
 }
 
 fn handle_key(key: KeyEvent, session: &mut Session, state: &mut TuiState) -> bool {
+    if let Some(ref mut overlay) = state.overlay {
+        match key.code {
+            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::F(1) => {
+                state.overlay = None;
+            }
+            KeyCode::Char('c' | 'd') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                state.overlay = None;
+            }
+            KeyCode::Up | KeyCode::Char('k') => {
+                overlay.scroll = overlay.scroll.saturating_sub(1);
+            }
+            KeyCode::Down | KeyCode::Char('j') => {
+                if overlay.scroll + 1 < overlay.lines.len() {
+                    overlay.scroll += 1;
+                }
+            }
+            KeyCode::PageUp => {
+                overlay.scroll = overlay.scroll.saturating_sub(8);
+            }
+            KeyCode::PageDown => {
+                overlay.scroll = (overlay.scroll + 8).min(overlay.lines.len().saturating_sub(1));
+            }
+            KeyCode::Home => overlay.scroll = 0,
+            KeyCode::End => overlay.scroll = overlay.lines.len().saturating_sub(1),
+            _ => {}
+        }
+        return false;
+    }
+
     match key.code {
         KeyCode::Esc => return true,
         KeyCode::Char('q' | 'd') if key.modifiers.contains(KeyModifiers::CONTROL) => return true,
@@ -110,6 +157,10 @@ fn handle_key(key: KeyEvent, session: &mut Session, state: &mut TuiState) -> boo
             session.history.clear();
             state.scroll_from_bottom = 0;
             state.status_line = Some(("Tape cleared".to_string(), false));
+        }
+        KeyCode::F(1) => {
+            let help_text = render_help(None);
+            state.open_overlay("Help (Esc/Enter to close)", &help_text);
         }
         KeyCode::F(2) => {
             let next = match session.env.angle_mode {
@@ -223,7 +274,12 @@ fn handle_key(key: KeyEvent, session: &mut Session, state: &mut TuiState) -> boo
                         state.status_line = Some(("Tape cleared".to_string(), false));
                     }
                     Ok(ExecutionOutcome::Message(msg)) => {
-                        state.status_line = Some((msg, false));
+                        if msg.contains('\n') {
+                            state.open_overlay("Output (Up/Down scroll, Esc close)", &msg);
+                            state.status_line = None;
+                        } else {
+                            state.status_line = Some((msg, false));
+                        }
                     }
                     Ok(ExecutionOutcome::Value {
                         formatted,
@@ -299,7 +355,7 @@ fn draw_ui(frame: &mut Frame<'_>, session: &Session, state: &TuiState) {
             Style::default().fg(palette.fg),
         ),
         Span::styled(" │ ", Style::default().fg(palette.muted)),
-        Span::styled("Esc: exit", Style::default().fg(palette.muted)),
+        Span::styled("F1: help  Esc: exit", Style::default().fg(palette.muted)),
     ]);
     frame.render_widget(Paragraph::new(header_line), rows[0]);
 
@@ -326,18 +382,33 @@ fn draw_ui(frame: &mut Frame<'_>, session: &Session, state: &TuiState) {
             Style::default().fg(palette.result),
         )),
         None => Paragraph::new(Line::styled(
-            " Type an expression, unit conversion (e.g. 10 km to miles), or command (help, mode deg, clear)",
+            " Type an expression, unit conversion (10 km to miles), or command (help, mode deg, base 255)",
             Style::default().fg(palette.muted),
         )),
     };
     frame.render_widget(status_widget, rows[2]);
 
-    // Expression input box
+    // Expression input box with horizontal scrolling for long expressions
     let input_block = Block::default()
         .borders(Borders::ALL)
         .border_style(Style::default().fg(palette.border))
         .title(" Expression ");
     let prompt_prefix = "calcy> ";
+    let prefix_len = prompt_prefix.chars().count();
+    let inner_width = usize::from(rows[3].width.saturating_sub(2));
+    let avail_chars = inner_width.saturating_sub(prefix_len).max(1);
+    let view_start = if state.cursor_chars >= avail_chars {
+        state.cursor_chars - avail_chars + 1
+    } else {
+        0
+    };
+    let visible_input: String = state
+        .input
+        .chars()
+        .skip(view_start)
+        .take(avail_chars)
+        .collect();
+
     let input_line = Line::from(vec![
         Span::styled(
             prompt_prefix,
@@ -345,22 +416,76 @@ fn draw_ui(frame: &mut Frame<'_>, session: &Session, state: &TuiState) {
                 .fg(palette.accent)
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled(state.input.as_str(), Style::default().fg(palette.fg)),
+        Span::styled(visible_input, Style::default().fg(palette.fg)),
     ]);
     frame.render_widget(Paragraph::new(input_line).block(input_block), rows[3]);
 
-    // Position terminal cursor inside the input box
-    let prefix_len = u16::try_from(prompt_prefix.chars().count()).unwrap_or(7);
-    let cursor_offset = u16::try_from(state.cursor_chars).unwrap_or(0);
-    let max_x = rows[3].x + rows[3].width.saturating_sub(2);
-    let cursor_x = (rows[3].x + 1 + prefix_len + cursor_offset).min(max_x);
-    let cursor_y = rows[3].y + 1;
-    frame.set_cursor_position(Position::new(cursor_x, cursor_y));
+    if let Some(ref overlay) = state.overlay {
+        draw_overlay(frame, area, overlay, palette);
+    } else {
+        let prefix_u16 = u16::try_from(prefix_len).unwrap_or(7);
+        let cursor_offset =
+            u16::try_from(state.cursor_chars.saturating_sub(view_start)).unwrap_or(0);
+        let max_x = rows[3].x + rows[3].width.saturating_sub(2);
+        let cursor_x = (rows[3].x + 1 + prefix_u16 + cursor_offset).min(max_x);
+        let cursor_y = rows[3].y + 1;
+        frame.set_cursor_position(Position::new(cursor_x, cursor_y));
+    }
+}
+
+fn draw_overlay(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    overlay: &Overlay,
+    palette: crate::terminal::theme::ThemePalette,
+) {
+    let popup_area = centered_rect(86, 80, area);
+    frame.render_widget(Clear, popup_area);
+
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(palette.accent))
+        .title(format!(" {} ", overlay.title));
+
+    let inner_height = usize::from(popup_area.height.saturating_sub(2)).max(1);
+    let visible_lines: Vec<Line<'_>> = overlay
+        .lines
+        .iter()
+        .skip(overlay.scroll)
+        .take(inner_height)
+        .map(|l| Line::styled(l.as_str(), Style::default().fg(palette.fg)))
+        .collect();
+
+    frame.render_widget(
+        Paragraph::new(visible_lines)
+            .block(block)
+            .wrap(Wrap { trim: false }),
+        popup_area,
+    );
+}
+
+fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
+    let vert = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(percent_y),
+            Constraint::Percentage((100 - percent_y) / 2),
+        ])
+        .split(area);
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(percent_x),
+            Constraint::Percentage((100 - percent_x) / 2),
+        ])
+        .split(vert[1])[1]
 }
 
 fn draw_tape(
     frame: &mut Frame<'_>,
-    area: ratatui::layout::Rect,
+    area: Rect,
     session: &Session,
     state: &TuiState,
     palette: crate::terminal::theme::ThemePalette,
@@ -406,13 +531,13 @@ fn draw_tape(
 
 fn draw_sidebar(
     frame: &mut Frame<'_>,
-    area: ratatui::layout::Rect,
+    area: Rect,
     session: &Session,
     palette: crate::terminal::theme::ThemePalette,
 ) {
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(60), Constraint::Percentage(40)])
+        .constraints([Constraint::Percentage(55), Constraint::Percentage(45)])
         .split(area);
 
     let opts: FormatOptions = session.settings.format_options();
@@ -456,8 +581,7 @@ fn draw_sidebar(
     );
 
     let help_lines = vec![
-        Line::styled("Up/Down   Recall input", Style::default().fg(palette.muted)),
-        Line::styled("PgUp/PgDn Scroll tape", Style::default().fg(palette.muted)),
+        Line::styled("F1        Help overlay", Style::default().fg(palette.muted)),
         Line::styled(
             "F2        Toggle RAD/DEG",
             Style::default().fg(palette.muted),
@@ -467,6 +591,9 @@ fn draw_sidebar(
             "F4        Cycle precision",
             Style::default().fg(palette.muted),
         ),
+        Line::styled("F5        Cycle theme", Style::default().fg(palette.muted)),
+        Line::styled("Up/Down   Recall input", Style::default().fg(palette.muted)),
+        Line::styled("PgUp/PgDn Scroll tape", Style::default().fg(palette.muted)),
         Line::styled("Ctrl+L    Clear tape", Style::default().fg(palette.muted)),
         Line::styled("Esc       Exit TUI", Style::default().fg(palette.muted)),
     ];

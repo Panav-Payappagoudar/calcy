@@ -201,6 +201,11 @@ fn rejects_ambiguous_and_incompatible_units() {
         convert_value(10.0, "km", "kg"),
         Err(UnitError::IncompatibleCategories { .. })
     ));
+    let mut env = Environment::new(AngleMode::Rad);
+    assert!(matches!(
+        calcy::try_convert("2 * 5 -> miles", &mut env),
+        Some(Err(UnitError::InvalidSyntax(_)))
+    ));
 }
 
 #[test]
@@ -297,6 +302,41 @@ fn repl_session_handles_commands_variables_and_multiline() {
         session.execute_line("help sin").unwrap(),
         ExecutionOutcome::Message(m) if m.contains("sin(x)")
     ));
+    assert!(matches!(
+        session.execute_line("help config").unwrap(),
+        ExecutionOutcome::Message(m) if m.contains("config [show|save|path]")
+    ));
+    assert!(matches!(
+        session.execute_line("base 255").unwrap(),
+        ExecutionOutcome::Message(m)
+            if m.contains("dec: 255") && m.contains("hex: 0xff") && m.contains("oct: 0o377") && m.contains("bin: 0b11111111")
+    ));
+    assert!(matches!(
+        session.execute_line("config save").unwrap(),
+        ExecutionOutcome::Message(m) if m.contains("Configuration saved")
+    ));
+    assert!(cfg_path.exists());
+    let (saved_cfg, warnings) = Settings::load_from_path(&cfg_path);
+    assert!(warnings.is_empty());
+    assert_eq!(saved_cfg.angle_mode, AngleMode::Deg);
+
+    assert!(matches!(
+        session.execute_line("unset x").unwrap(),
+        ExecutionOutcome::Message(m) if m.contains("Removed variable 'x'")
+    ));
+    assert!(session.execute_line("x").is_err());
+
+    assert_eq!(
+        session
+            .execute_line("(2 + 3) * \\ # first term\n (4 + 5) # second term")
+            .unwrap(),
+        ExecutionOutcome::Value {
+            formatted: "45".to_string(),
+            raw: 45.0,
+            unit: None,
+        }
+    );
+
     assert!(matches!(
         session.execute_line("reset config").unwrap(),
         ExecutionOutcome::Message(_)

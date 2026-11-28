@@ -321,3 +321,72 @@ fn supports_pluggable_numeric_backend_without_touching_parser() {
         .unwrap();
     assert_eq!(val, 2 + 3 * 24 - 3);
 }
+
+#[test]
+fn evaluates_extended_scientific_and_combinatorial_functions() {
+    approx_eq(
+        evaluate_stateless("asinh(sinh(1.5))", AngleMode::Rad).unwrap(),
+        1.5,
+        1e-12,
+    );
+    approx_eq(
+        evaluate_stateless("acosh(cosh(1.5))", AngleMode::Rad).unwrap(),
+        1.5,
+        1e-12,
+    );
+    approx_eq(
+        evaluate_stateless("atanh(tanh(0.5))", AngleMode::Rad).unwrap(),
+        0.5,
+        1e-12,
+    );
+    assert!(matches!(
+        evaluate_stateless("acosh(0.5)", AngleMode::Rad),
+        Err(EngineError::DomainError(_))
+    ));
+    assert!(matches!(
+        evaluate_stateless("atanh(1)", AngleMode::Rad),
+        Err(EngineError::DomainError(_))
+    ));
+
+    assert_eq!(
+        evaluate_stateless("hypot(3, 4)", AngleMode::Rad).unwrap(),
+        5.0
+    );
+    assert_eq!(
+        evaluate_stateless("sign(-42)", AngleMode::Rad).unwrap(),
+        -1.0
+    );
+    assert_eq!(evaluate_stateless("sign(0)", AngleMode::Rad).unwrap(), 0.0);
+    assert_eq!(evaluate_stateless("sign(9)", AngleMode::Rad).unwrap(), 1.0);
+    approx_eq(
+        evaluate_stateless("deg(pi)", AngleMode::Rad).unwrap(),
+        180.0,
+        1e-12,
+    );
+    approx_eq(
+        evaluate_stateless("rad(180)", AngleMode::Rad).unwrap(),
+        std::f64::consts::PI,
+        1e-12,
+    );
+
+    assert_eq!(
+        evaluate_stateless("ncr(10, 3)", AngleMode::Rad).unwrap(),
+        120.0
+    );
+    assert_eq!(
+        evaluate_stateless("npr(5, 2)", AngleMode::Rad).unwrap(),
+        20.0
+    );
+    assert_eq!(
+        evaluate_stateless("gcd(48, 18)", AngleMode::Rad).unwrap(),
+        6.0
+    );
+    assert_eq!(
+        evaluate_stateless("lcm(12, 18)", AngleMode::Rad).unwrap(),
+        36.0
+    );
+    assert!(matches!(
+        evaluate_stateless("ncr(3, 5)", AngleMode::Rad),
+        Err(EngineError::DomainError(_))
+    ));
+}

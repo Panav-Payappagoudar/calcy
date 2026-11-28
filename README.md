@@ -52,7 +52,7 @@
 `calcy` is a lightweight, Unix-friendly scientific calculator written from scratch in **Rust**—without outsourcing expression evaluation to an external parser or scripting runtime.
 
 - **Independent mathematical engine (`calcy` library crate)** — custom lexer, bounded-depth Pratt parser, AST, and backend-abstracted evaluator (`NumericBackend`).
-- **Complete scientific arithmetic** — `+`, `-`, `*`, `/`, `%`, `^`, `!`, 26 functions, 6 constants (`pi`, `e`, `tau`, `phi`, `inf`, `nan`), persistent session variables, `ans`, and `RAD` / `DEG` angle modes.
+- **Complete scientific arithmetic** — `+`, `-`, `*`, `/`, `%`, `^`, `!`, 37 functions, 6 constants (`pi`, `e`, `tau`, `phi`, `inf`, `nan`), persistent session variables, `ans`, and `RAD` / `DEG` angle modes.
 - **Developer-friendly input** — scientific notation (`1.5e-6`), digit separators (`1_000_000`), hex/binary/octal integer literals (`0xff`, `0b1010`, `0o755`), and unambiguous implicit multiplication (`2pi`, `2(3 + 4)`).
 - **Explicit unit conversions** — 8 categories (Length, Weight, Temperature, Time, Speed, Area, Volume, Data Storage) with explicit ambiguity guards (`ton`, `b`).
 - **Flexible interfaces** — interactive `rustyline` REPL, one-shot CLI evaluation, piped `stdin`, `.calc` scripts, and an optional full-screen `ratatui` TUI dashboard (`--tui`).
@@ -172,12 +172,12 @@ calcy --tui
 ```
 
 ```text
- calcy v2.0.0 │ mode: DEG [F2] │ fmt: auto [F3] │ prec: 12 [F4] │ theme: minimal [F5] │ Esc: exit
+ calcy v2.0.0 │ mode: DEG [F2] │ fmt: auto [F3] │ prec: 12 [F4] │ theme: minimal [F5] │ F1: help  Esc: exit
 ┌ History ────────────────────────────────────────────────────┬ Variables ──────────────────────────┐
 │ sin(30) = 0.5                                               │ ans = 6.21371192237                 │
 │ x = 100 = 100                                               │ x = 100                             │
 │ 10 km to miles = 6.21371192237 mi                           ├ Shortcuts ──────────────────────────┤
-│                                                             │ F2 Toggle RAD/DEG │ Esc Exit TUI    │
+│                                                             │ F1 Help overlay │ F2 Mode │ Esc Quit│
 └─────────────────────────────────────────────────────────────┴─────────────────────────────────────┘
  = 6.21371192237 mi
 ┌ Expression ───────────────────────────────────────────────────────────────────────────────────────┐
@@ -186,15 +186,16 @@ calcy --tui
 ```
 
 **TUI Keyboard Shortcuts:**
-- `Enter`: Evaluate expression or REPL command (`clear`, `mode deg`, `reset`, etc.)
-- `Up` / `Down`: Recall previous input
-- `PgUp` / `PgDn`: Scroll the history tape
+- `Enter`: Evaluate expression or REPL command (`help`, `functions`, `base 255`, `clear`, `mode deg`, etc.)
+- `Up` / `Down`: Recall previous input (or scroll when an output/help overlay is open)
+- `PgUp` / `PgDn`: Scroll the history tape (or overlay)
+- `F1`: Open scrollable Help overlay (multi-line commands like `help`, `functions`, `vars`, `units`, `base` also open cleanly in this overlay)
 - `F2`: Toggle `RAD` / `DEG` angle mode
 - `F3`: Cycle number format (`auto` → `fixed` → `scientific`)
 - `F4` (or `Alt++` / `Alt+-`): Adjust output precision (`1..=17`)
 - `F5`: Cycle theme (`minimal` → `ocean` → `amber` → `mono`)
 - `Ctrl+L`: Clear history tape
-- `Esc`, `Ctrl+Q`, or `Ctrl+D`: Restore terminal and exit
+- `Esc`, `Ctrl+Q`, or `Ctrl+D`: Close active overlay, or restore terminal and exit TUI
 
 ### 3. One-Shot CLI Calculations
 
@@ -389,12 +390,13 @@ Built-in constants and functions match case-insensitively (`pi` or `PI`, `sin` o
 
 | Category | Functions |
 | :--- | :--- |
-| **Trigonometry** | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` |
-| **Hyperbolic** | `sinh(x)`, `cosh(x)`, `tanh(x)` |
+| **Trigonometry** | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)`, `deg(rad)`, `rad(deg)` |
+| **Hyperbolic** | `sinh(x)`, `cosh(x)`, `tanh(x)`, `asinh(x)`, `acosh(x)`, `atanh(x)` |
 | **Logarithms** | `ln(x)`, `log10(x)`, `log2(x)`, `log(x)`, `log(x, base)` |
-| **Powers & Roots** | `exp(x)`, `pow(base, exp)`, `sqrt(x)`, `cbrt(x)` |
-| **Rounding & Utility** | `abs(x)`, `floor(x)`, `ceil(x)`, `round(x)`, `trunc(x)` |
-| **Aggregation & Combinatorics** | `min(a, ...)`, `max(a, ...)`, `factorial(n)` |
+| **Powers & Roots** | `exp(x)`, `pow(base, exp)`, `sqrt(x)`, `cbrt(x)`, `hypot(x, y)` |
+| **Rounding & Utility** | `abs(x)`, `sign(x)`, `floor(x)`, `ceil(x)`, `round(x)`, `trunc(x)` |
+| **Aggregation & Combinatorics** | `min(a, ...)`, `max(a, ...)`, `factorial(n)`, `ncr(n, r)`, `npr(n, r)` |
+| **Number Theory** | `gcd(a, b)`, `lcm(a, b)` |
 
 ---
 
@@ -421,15 +423,18 @@ Ambiguous units (`ton`, `b`) return explicit disambiguation errors instead of si
 
 | Command | Action |
 | :--- | :--- |
-| `help [topic]` | General help or details on `syntax`, `commands`, `functions`, `units`, or `<fn>` |
+| `help [topic]` | General help or details on `syntax`, `commands`, `functions`, `units`, `<cmd>`, or `<fn>` |
 | `mode [deg\|rad]` | Inspect or switch trigonometric angle mode |
 | `precision [1..17]` | Inspect or change display precision |
 | `format [auto\|fixed\|scientific]` | Inspect or switch number display formatting |
 | `vars` | List `ans` and all session variables |
+| `unset <var>` | Remove a defined session variable |
 | `constants` | List built-in mathematical constants |
 | `functions [filter]` | List supported functions (optionally filtered) |
 | `units [category]` | List supported unit conversion categories |
+| `base <expr>` | Display an integer expression in decimal, hex, octal, and binary |
 | `history [clear]` | Display session history or clear saved input history |
+| `config [show\|save\|path]` | Inspect active configuration, save current settings, or print config path |
 | `theme [minimal\|ocean\|amber\|mono]` | Inspect or switch TUI/display theme |
 | `clear` | Clear the terminal screen |
 | `reset [vars\|config\|all]` | Reset session variables, saved config file, or both |

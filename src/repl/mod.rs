@@ -5,7 +5,7 @@ pub mod history;
 pub mod session;
 pub mod variables;
 
-pub use commands::{COMMAND_NAMES, Command, ResetTarget, parse_command};
+pub use commands::{COMMAND_NAMES, Command, ConfigAction, ResetTarget, parse_command};
 pub use history::{HistoryEntry, HistoryLog, clear_persistent_history};
 pub use session::{ExecutionOutcome, Session, SessionError};
 pub use variables::format_variables_report;

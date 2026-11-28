@@ -326,7 +326,7 @@ fn split_expr_and_from_unit(lhs: &str) -> Result<(&str, &str), UnitError> {
         let last_start = words[words.len() - 1].0;
         let unit = lhs[last_start..].trim();
         let expr = lhs[..last_start].trim();
-        if !expr.is_empty() {
+        if !expr.is_empty() && unit.starts_with(|c: char| c.is_ascii_alphabetic()) {
             return Ok((expr, unit));
         }
     }

@@ -56,6 +56,18 @@ const FUNCTIONS: &[FunctionInfo] = &[
         summary: "Four-quadrant inverse tangent of y/x (returns RAD or DEG)",
     },
     FunctionInfo {
+        name: "deg",
+        signature: "deg(rad)",
+        category: "Trigonometry",
+        summary: "Converts radians to degrees",
+    },
+    FunctionInfo {
+        name: "rad",
+        signature: "rad(deg)",
+        category: "Trigonometry",
+        summary: "Converts degrees to radians",
+    },
+    FunctionInfo {
         name: "sinh",
         signature: "sinh(x)",
         category: "Hyperbolic",
@@ -72,6 +84,24 @@ const FUNCTIONS: &[FunctionInfo] = &[
         signature: "tanh(x)",
         category: "Hyperbolic",
         summary: "Hyperbolic tangent of x",
+    },
+    FunctionInfo {
+        name: "asinh",
+        signature: "asinh(x)",
+        category: "Hyperbolic",
+        summary: "Inverse hyperbolic sine of x",
+    },
+    FunctionInfo {
+        name: "acosh",
+        signature: "acosh(x)",
+        category: "Hyperbolic",
+        summary: "Inverse hyperbolic cosine of x for x >= 1",
+    },
+    FunctionInfo {
+        name: "atanh",
+        signature: "atanh(x)",
+        category: "Hyperbolic",
+        summary: "Inverse hyperbolic tangent of x for |x| < 1",
     },
     FunctionInfo {
         name: "ln",
@@ -122,10 +152,22 @@ const FUNCTIONS: &[FunctionInfo] = &[
         summary: "Real cube root of x",
     },
     FunctionInfo {
+        name: "hypot",
+        signature: "hypot(x, y)",
+        category: "Exponential & Roots",
+        summary: "Euclidean hypotenuse sqrt(x^2 + y^2) without intermediate overflow",
+    },
+    FunctionInfo {
         name: "abs",
         signature: "abs(x)",
         category: "Rounding & Utility",
         summary: "Absolute value |x|",
+    },
+    FunctionInfo {
+        name: "sign",
+        signature: "sign(x)",
+        category: "Rounding & Utility",
+        summary: "Sign of x (-1 for negative, 0 for zero, 1 for positive)",
     },
     FunctionInfo {
         name: "floor",
@@ -169,6 +211,30 @@ const FUNCTIONS: &[FunctionInfo] = &[
         category: "Aggregation & Combinatorics",
         summary: "Factorial n! for non-negative integers up to 170",
     },
+    FunctionInfo {
+        name: "ncr",
+        signature: "ncr(n, r)",
+        category: "Aggregation & Combinatorics",
+        summary: "Binomial coefficient C(n, r) for integers 0 <= r <= n",
+    },
+    FunctionInfo {
+        name: "npr",
+        signature: "npr(n, r)",
+        category: "Aggregation & Combinatorics",
+        summary: "Permutations P(n, r) for integers 0 <= r <= n",
+    },
+    FunctionInfo {
+        name: "gcd",
+        signature: "gcd(a, b)",
+        category: "Number Theory",
+        summary: "Greatest common divisor of two integers",
+    },
+    FunctionInfo {
+        name: "lcm",
+        signature: "lcm(a, b)",
+        category: "Number Theory",
+        summary: "Least common multiple of two integers",
+    },
 ];
 
 /// Returns metadata for all built-in functions.
@@ -195,7 +261,7 @@ pub fn exists(name: &str) -> bool {
 pub fn evaluate(name: &str, args: &[f64], angle_mode: AngleMode) -> Result<f64, EngineError> {
     let lower = name.to_ascii_lowercase();
     match lower.as_str() {
-        // 1-argument trigonometry
+        // Trigonometry
         "sin" => {
             let x = expect_one(name, args)?;
             trig_sin(x, angle_mode)
@@ -224,6 +290,14 @@ pub fn evaluate(name: &str, args: &[f64], angle_mode: AngleMode) -> Result<f64, 
             let (y, x) = expect_two(name, args)?;
             trig_atan2(y, x, angle_mode)
         }
+        "deg" => {
+            let x = expect_one(name, args)?;
+            check_unary_result(x, x.to_degrees(), "deg")
+        }
+        "rad" => {
+            let x = expect_one(name, args)?;
+            check_unary_result(x, x.to_radians(), "rad")
+        }
 
         // Hyperbolic
         "sinh" => {
@@ -237,6 +311,34 @@ pub fn evaluate(name: &str, args: &[f64], angle_mode: AngleMode) -> Result<f64, 
         "tanh" => {
             let x = expect_one(name, args)?;
             Ok(normalize_zero(x.tanh()))
+        }
+        "asinh" => {
+            let x = expect_one(name, args)?;
+            check_unary_result(x, x.asinh(), "asinh")
+        }
+        "acosh" => {
+            let x = expect_one(name, args)?;
+            if x.is_nan() {
+                return Ok(f64::NAN);
+            }
+            if x < 1.0 {
+                return Err(EngineError::DomainError(
+                    "acosh requires argument >= 1".to_string(),
+                ));
+            }
+            check_unary_result(x, x.acosh(), "acosh")
+        }
+        "atanh" => {
+            let x = expect_one(name, args)?;
+            if x.is_nan() {
+                return Ok(f64::NAN);
+            }
+            if !(-1.0 < x && x < 1.0) {
+                return Err(EngineError::DomainError(
+                    "atanh requires argument strictly inside (-1, 1)".to_string(),
+                ));
+            }
+            Ok(normalize_zero(x.atanh()))
         }
 
         // Logarithms
@@ -284,11 +386,27 @@ pub fn evaluate(name: &str, args: &[f64], angle_mode: AngleMode) -> Result<f64, 
             let x = expect_one(name, args)?;
             Ok(normalize_zero(x.cbrt()))
         }
+        "hypot" => {
+            let (x, y) = expect_two(name, args)?;
+            check_binary_result(x, y, x.hypot(y), "hypot")
+        }
 
         // Rounding & utility
         "abs" => {
             let x = expect_one(name, args)?;
             Ok(normalize_zero(x.abs()))
+        }
+        "sign" => {
+            let x = expect_one(name, args)?;
+            if x.is_nan() {
+                Ok(f64::NAN)
+            } else if x > 0.0 {
+                Ok(1.0)
+            } else if x < 0.0 {
+                Ok(-1.0)
+            } else {
+                Ok(0.0)
+            }
         }
         "floor" => {
             let x = expect_one(name, args)?;
@@ -307,12 +425,28 @@ pub fn evaluate(name: &str, args: &[f64], angle_mode: AngleMode) -> Result<f64, 
             Ok(normalize_zero(x.trunc()))
         }
 
-        // Aggregation & combinatorics
+        // Aggregation, combinatorics & number theory
         "min" => eval_variadic_extreme(name, args, true),
         "max" => eval_variadic_extreme(name, args, false),
         "factorial" => {
             let x = expect_one(name, args)?;
             eval_factorial(x)
+        }
+        "ncr" => {
+            let (n, r) = expect_two(name, args)?;
+            eval_ncr(n, r)
+        }
+        "npr" => {
+            let (n, r) = expect_two(name, args)?;
+            eval_npr(n, r)
+        }
+        "gcd" => {
+            let (a, b) = expect_two(name, args)?;
+            eval_gcd(a, b)
+        }
+        "lcm" => {
+            let (a, b) = expect_two(name, args)?;
+            eval_lcm(a, b)
         }
 
         _ => Err(EngineError::UnknownFunction(name.to_string())),
@@ -339,6 +473,106 @@ fn expect_two(name: &str, args: &[f64]) -> Result<(f64, f64), EngineError> {
         });
     }
     Ok((args[0], args[1]))
+}
+
+fn require_exact_i64(val: f64, fn_name: &str) -> Result<i64, EngineError> {
+    // IEEE-754 f64 represents every integer up to 2^53 exactly.
+    const MAX_EXACT_INT: f64 = 9_007_199_254_740_992.0;
+    if !val.is_finite() || val.fract() != 0.0 {
+        return Err(EngineError::DomainError(format!(
+            "{fn_name} requires finite integer arguments"
+        )));
+    }
+    if val.abs() > MAX_EXACT_INT {
+        return Err(EngineError::Overflow(format!(
+            "{fn_name} integer argument exceeds exact 53-bit f64 precision"
+        )));
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    Ok(val as i64)
+}
+
+fn eval_ncr(n_f: f64, r_f: f64) -> Result<f64, EngineError> {
+    let n = require_exact_i64(n_f, "ncr")?;
+    let r = require_exact_i64(r_f, "ncr")?;
+    if n < 0 || r < 0 || r > n {
+        return Err(EngineError::DomainError(
+            "ncr(n, r) requires integers 0 <= r <= n".to_string(),
+        ));
+    }
+    let k = r.min(n - r);
+    #[allow(clippy::cast_sign_loss)]
+    let k_u = k as u64;
+    #[allow(clippy::cast_sign_loss)]
+    let n_u = n as u64;
+
+    let mut acc = 1.0_f64;
+    for i in 1..=k_u {
+        #[allow(clippy::cast_precision_loss)]
+        {
+            acc = (acc * (n_u - k_u + i) as f64) / (i as f64);
+        }
+        if !acc.is_finite() {
+            return Err(EngineError::Overflow("ncr overflow".to_string()));
+        }
+    }
+    Ok(acc.round())
+}
+
+fn eval_npr(n_f: f64, r_f: f64) -> Result<f64, EngineError> {
+    let n = require_exact_i64(n_f, "npr")?;
+    let r = require_exact_i64(r_f, "npr")?;
+    if n < 0 || r < 0 || r > n {
+        return Err(EngineError::DomainError(
+            "npr(n, r) requires integers 0 <= r <= n".to_string(),
+        ));
+    }
+    #[allow(clippy::cast_sign_loss)]
+    let n_u = n as u64;
+    #[allow(clippy::cast_sign_loss)]
+    let r_u = r as u64;
+
+    let mut acc = 1.0_f64;
+    for i in 0..r_u {
+        #[allow(clippy::cast_precision_loss)]
+        {
+            acc *= (n_u - i) as f64;
+        }
+        if !acc.is_finite() {
+            return Err(EngineError::Overflow("npr overflow".to_string()));
+        }
+    }
+    Ok(acc)
+}
+
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+fn eval_gcd(a_f: f64, b_f: f64) -> Result<f64, EngineError> {
+    let a = require_exact_i64(a_f, "gcd")?.unsigned_abs();
+    let b = require_exact_i64(b_f, "gcd")?.unsigned_abs();
+    #[allow(clippy::cast_precision_loss)]
+    Ok(gcd_u64(a, b) as f64)
+}
+
+fn eval_lcm(a_f: f64, b_f: f64) -> Result<f64, EngineError> {
+    let a = require_exact_i64(a_f, "lcm")?.unsigned_abs();
+    let b = require_exact_i64(b_f, "lcm")?.unsigned_abs();
+    if a == 0 || b == 0 {
+        return Ok(0.0);
+    }
+    let g = gcd_u64(a, b);
+    let prod = (a / g)
+        .checked_mul(b)
+        .ok_or_else(|| EngineError::Overflow("lcm overflow".to_string()))?;
+    #[allow(clippy::cast_precision_loss)]
+    Ok(prod as f64)
 }
 
 fn eval_log_base(x: f64, base: f64, fn_name: &str) -> Result<f64, EngineError> {

@@ -64,6 +64,11 @@ impl<V> Environment<V> {
         Ok(())
     }
 
+    /// Removes a user-defined variable by name, returning its previous value if present.
+    pub fn remove_variable(&mut self, name: &str) -> Option<V> {
+        self.variables.remove(name)
+    }
+
     /// Clears all user-defined variables and `ans` while preserving `angle_mode`.
     pub fn reset(&mut self) {
         self.variables.clear();
