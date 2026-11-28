@@ -125,6 +125,26 @@ Get-FileHash .\calcy-v2.0.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256
 Expand-Archive .\calcy-v2.0.0-x86_64-pc-windows-msvc.zip -DestinationPath .
 ```
 
+### Updating an Existing Installation (Without Rebuilding)
+
+Once a release tag is published on GitHub, update `calcy` in place with a single command—your `config.toml` and history are preserved:
+
+```bash
+# Check if a newer release is available
+calcy update --check
+
+# Download, verify SHA-256 checksum, and update in place
+calcy update
+```
+
+You can also install/update prebuilt binaries with [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall):
+
+```bash
+cargo binstall calcy
+```
+
+*(Until a GitHub Release tag is published, update directly from source with `cargo install --git https://github.com/Panav-Payappagoudar/calcy.git --force`.)*
+
 ---
 
 ## Usage Instructions
@@ -329,7 +349,11 @@ A naive left-to-right evaluator miscalculates `2 + 3 * 4` as `20` and `-2^2` as 
 ## CLI Reference
 
 ```text
-Usage: calcy [OPTIONS] [EXPR_OR_SCRIPT]...
+Usage: calcy [OPTIONS] [EXPR_OR_SCRIPT]... [COMMAND]
+
+Commands:
+  update  Check for and install prebuilt updates from GitHub Releases without rebuilding
+  help    Print this message or the help of the given subcommand(s)
 
 Arguments:
   [EXPR_OR_SCRIPT]...  Expression to evaluate or `.calc` script path to execute
@@ -498,7 +522,8 @@ src/
 ├── terminal/               # Number formatting, themes, and Ratatui TUI
 ├── units/                  # Explicit unit conversion engine
 ├── config/                 # TOML settings and cross-platform paths
-└── cli/                    # Clap CLI argument definitions
+├── cli/                    # Clap CLI argument definitions
+└── updater.rs              # SHA-256 verified self-updater from GitHub Releases
 ```
 
 ---

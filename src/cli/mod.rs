@@ -2,4 +2,4 @@
 
 pub mod arguments;
 
-pub use arguments::CliArgs;
+pub use arguments::{CliArgs, CliCommand, UpdateArgs};

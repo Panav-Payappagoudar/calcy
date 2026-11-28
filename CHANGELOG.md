@@ -19,5 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Number formatting engine (`auto`, `fixed`, `scientific`) with configurable precision (`1..=17`), trailing-zero trimming, and `-0` normalization.
 - Explicit unit conversion subsystem across 8 categories (Length, Weight, Temperature, Time, Speed, Area, Volume, Data Storage) with ambiguity guards (`ton`, `b`).
 - Cross-platform TOML configuration and history storage via OS-specific user directories (`dirs`).
-- CLI modes via `clap`: interactive REPL, one-shot expression evaluation, piped `stdin`, `.calc` script execution, and `--tui` optional full-screen `ratatui` dashboard.
+- CLI modes via `clap`: interactive REPL, one-shot expression evaluation, piped `stdin`, `.calc` script execution, `--tui` optional full-screen `ratatui` dashboard (with `F1` help overlay), and `calcy update` (`--check`, `--force`, `--tag`) for SHA-256 verified binary self-updates from GitHub Releases without rebuilding.
+- `[package.metadata.binstall]` metadata in `Cargo.toml` for prebuilt binary installation via `cargo binstall`.
 - Unit, integration, property-based (`proptest`), and doc-test suites alongside GitHub Actions CI and tag-triggered release workflows.

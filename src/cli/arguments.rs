@@ -1,6 +1,6 @@
 use crate::engine::value::AngleMode;
 use crate::terminal::formatting::{NumberFormat, validate_precision};
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 /// Command-line interface specification for `calcy`.
@@ -9,9 +9,14 @@ use std::path::PathBuf;
     name = "calcy",
     version,
     about = "A fast, cross-platform terminal scientific calculator",
-    long_about = "Calcy evaluates mathematical expressions and unit conversions via an interactive REPL, one-shot arguments, piped stdin, .calc scripts, or an optional TUI dashboard."
+    long_about = "Calcy evaluates mathematical expressions and unit conversions via an interactive REPL, one-shot arguments, piped stdin, .calc scripts, or an optional TUI dashboard.",
+    args_conflicts_with_subcommands = true
 )]
 pub struct CliArgs {
+    /// Subcommands such as `calcy update`.
+    #[command(subcommand)]
+    pub command: Option<CliCommand>,
+
     /// Expression to evaluate or `.calc` script path to execute.
     #[arg(value_name = "EXPR_OR_SCRIPT", allow_hyphen_values = true)]
     pub input: Vec<String>,
@@ -51,6 +56,29 @@ pub struct CliArgs {
     /// Force interactive REPL mode.
     #[arg(short = 'i', long = "interactive")]
     pub interactive: bool,
+}
+
+/// Top-level CLI subcommands.
+#[derive(Debug, Clone, Subcommand)]
+pub enum CliCommand {
+    /// Check for and install prebuilt updates from GitHub Releases without rebuilding.
+    Update(UpdateArgs),
+}
+
+/// Arguments for `calcy update`.
+#[derive(Debug, Clone, Args)]
+pub struct UpdateArgs {
+    /// Check whether a newer version is available without installing it.
+    #[arg(long = "check")]
+    pub check: bool,
+
+    /// Reinstall the release even if already on the latest version.
+    #[arg(long = "force")]
+    pub force: bool,
+
+    /// Install a specific release tag (for example `v2.0.1`).
+    #[arg(long = "tag", value_name = "TAG")]
+    pub tag: Option<String>,
 }
 
 fn parse_precision(raw: &str) -> Result<usize, String> {

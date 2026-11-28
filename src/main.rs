@@ -1,6 +1,7 @@
-use calcy::cli::CliArgs;
+use calcy::cli::{CliArgs, CliCommand, UpdateArgs};
 use calcy::config::{Settings, default_config_path, default_history_path};
 use calcy::repl::session::{ExecutionOutcome, Session, SessionError, strip_inline_comment};
+use calcy::updater::{UpdateError, UpdateOptions, UpdateOutcome, run_update};
 use clap::Parser;
 use std::fs;
 use std::io::{self, BufRead, IsTerminal};
@@ -14,6 +15,10 @@ const EXIT_IO_ERROR: u8 = 3;
 
 fn main() -> ExitCode {
     let args = CliArgs::parse();
+
+    if let Some(CliCommand::Update(update_args)) = args.command {
+        return ExitCode::from(run_update_command(&update_args));
+    }
 
     let (mut settings, config_path, mut warnings) = load_settings(&args);
     if let Some(mode) = args.mode {
@@ -251,5 +256,41 @@ const fn exit_code_for_error(err: &SessionError) -> u8 {
         EXIT_SYNTAX_ERROR
     } else {
         EXIT_EVAL_ERROR
+    }
+}
+
+fn run_update_command(args: &UpdateArgs) -> u8 {
+    let opts = UpdateOptions {
+        check_only: args.check,
+        force: args.force,
+        target_tag: args.tag.clone(),
+        api_base_url: None,
+    };
+
+    match run_update(&opts) {
+        Ok(UpdateOutcome::AlreadyUpToDate { current, latest }) => {
+            println!("calcy is already up to date (v{current}, latest v{latest}).");
+            EXIT_OK
+        }
+        Ok(UpdateOutcome::UpdateAvailable { current, latest }) => {
+            println!("Update available: v{current} -> v{latest} (run `calcy update` to install).");
+            EXIT_OK
+        }
+        Ok(UpdateOutcome::Updated {
+            previous,
+            current,
+            asset,
+        }) => {
+            println!("Updated calcy from v{previous} to v{current} ({asset}).");
+            EXIT_OK
+        }
+        Err(err @ UpdateError::Http(_)) | Err(err @ UpdateError::Replace(_)) => {
+            eprintln!("error: {err}");
+            EXIT_IO_ERROR
+        }
+        Err(err) => {
+            eprintln!("error: {err}");
+            EXIT_EVAL_ERROR
+        }
     }
 }

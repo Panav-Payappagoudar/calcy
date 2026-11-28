@@ -20,8 +20,9 @@ pub mod engine;
 pub mod repl;
 pub mod terminal;
 pub mod units;
+pub mod updater;
 
-pub use cli::CliArgs;
+pub use cli::{CliArgs, CliCommand, UpdateArgs};
 pub use config::Settings;
 pub use engine::{
     AngleMode, Constant, EngineError, Environment, Evaluator, Expr, F64Backend, Lexer,
