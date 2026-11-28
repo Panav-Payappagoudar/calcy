@@ -1,17 +1,4 @@
-# `calcy`
-
-### `a tiny calculator hiding a surprisingly serious parser`
-
-<p align="center">
-
-<img src="https://img.shields.io/badge/language-C-A8B9CC?style=for-the-badge&logo=c&logoColor=white">
-<img src="https://img.shields.io/badge/platform-Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black">
-<img src="https://img.shields.io/badge/build-Make-427819?style=for-the-badge">
-<img src="https://img.shields.io/badge/status-building-orange?style=for-the-badge">
-
-</p>
-
-<p align="center">
+<div align="center">
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
@@ -23,846 +10,545 @@
 │  ╚██████╗██║  ██║███████╗╚██████╗   ██║                 │
 │   ╚═════╝╚═╝  ╚═╝╚══════╝ ╚═════╝   ╚═╝                 │
 │                                                         │
-│              terminal mathematics, in C                 │
+│             terminal mathematics, in Rust               │
 └─────────────────────────────────────────────────────────┘
 ```
 
-</p>
+### A fast, cross-platform terminal scientific calculator with a custom expression engine
 
-<p align="center">
+[![CI](https://github.com/Panav-Payappagoudar/calcy/actions/workflows/ci.yml/badge.svg)](https://github.com/Panav-Payappagoudar/calcy/actions/workflows/ci.yml)
+[![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange?style=flat-square&logo=rust)](https://www.rust-lang.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey?style=flat-square)](#supported-platforms--ci)
 
 **Type an expression. Press Enter. Get the answer. Repeat.**
 
-</p>
+</div>
 
 ---
 
-## `> ./calcy`
+## Contents
 
-```text
-$ calcy
-
-   ╭────────────────────────────────────╮
-   │  calcy :: interactive calculator   │
-   │  type 'exit' or press Ctrl+C       │
-   ╰────────────────────────────────────╯
-
-calcy> 1 + 2 + 3
-6
-
-calcy> 2 * 4
-8
-
-calcy> 2 + 3 * 4
-14
-
-calcy> (2 + 3) * 4
-20
-
-calcy> sqrt(144)
-12
-
-calcy> 2^16
-65536
-
-calcy> sin(PI / 2)
-1
-
-calcy> exit
-
-$
-```
-
-No GUI.
-
-No buttons.
-
-No mouse.
-
-Just:
-
-```text
-stdin → parser → evaluator → stdout
-```
+- [Why Calcy?](#why-calcy)
+- [Quick Start & Installation](#quick-start--installation)
+- [Usage Instructions](#usage-instructions)
+- [How the Engine Works](#how-the-engine-works)
+- [CLI Reference](#cli-reference)
+- [Mathematical Syntax & Functions](#mathematical-syntax--functions)
+- [Unit Conversions](#unit-conversions)
+- [REPL Commands & Shortcuts](#repl-commands--shortcuts)
+- [Configuration & History](#configuration--history)
+- [Numerical Precision & Safety](#numerical-precision--safety)
+- [Architecture](#architecture)
+- [Supported Platforms & CI](#supported-platforms--ci)
+- [Development & Testing](#development--testing)
+- [Roadmap](#roadmap)
+- [Contributing & License](#contributing--license)
 
 ---
 
-# `what is calcy?`
+## Why Calcy?
 
-**Calcy** is a terminal-based scientific calculator implemented from scratch in **C**.
+`calcy` is a lightweight, Unix-friendly scientific calculator written from scratch in **Rust**—without outsourcing expression evaluation to an external parser or scripting runtime.
 
-It behaves like a normal Unix command:
+- **Independent mathematical engine (`calcy` library crate)** — custom lexer, bounded-depth Pratt parser, AST, and backend-abstracted evaluator (`NumericBackend`).
+- **Complete scientific arithmetic** — `+`, `-`, `*`, `/`, `%`, `^`, `!`, 26 functions, 6 constants (`pi`, `e`, `tau`, `phi`, `inf`, `nan`), persistent session variables, `ans`, and `RAD` / `DEG` angle modes.
+- **Developer-friendly input** — scientific notation (`1.5e-6`), digit separators (`1_000_000`), hex/binary/octal integer literals (`0xff`, `0b1010`, `0o755`), and unambiguous implicit multiplication (`2pi`, `2(3 + 4)`).
+- **Explicit unit conversions** — 8 categories (Length, Weight, Temperature, Time, Speed, Area, Volume, Data Storage) with explicit ambiguity guards (`ton`, `b`).
+- **Flexible interfaces** — interactive `rustyline` REPL, one-shot CLI evaluation, piped `stdin`, `.calc` scripts, and an optional full-screen `ratatui` TUI dashboard (`--tui`).
+- **Safe & predictable** — zero `unsafe` code, 64 KiB input limit, 256-level nesting limit, $O(1)$ factorial overflow checks (`> 170`), clean `stdout`, and caret diagnostics on `stderr`.
+
+---
+
+## Quick Start & Installation
+
+### Option 1: Install Directly with Cargo
+
+Requires **Rust 1.88+** (`rustup` / `cargo`):
 
 ```bash
-calcy
+cargo install --git https://github.com/Panav-Payappagoudar/calcy.git
 ```
 
-and provides an interactive REPL for evaluating mathematical expressions.
-
-The goal isn't to reinvent mathematics.
-
-The goal is to understand what happens **between**
-
-```text
-"2 + sqrt(16) * 3"
-```
-
-and
-
-```text
-14
-```
-
-without outsourcing the interesting part to an expression-evaluation library.
-
----
-
-# `the pipeline`
-
-```text
-                       ┌──────────────┐
-                       │    stdin     │
-                       └──────┬───────┘
-                              │
-                              ▼
-                    ┌──────────────────┐
-                    │       REPL       │
-                    │  read → dispatch │
-                    └────────┬─────────┘
-                             │
-                             ▼
-                    ┌──────────────────┐
-                    │      LEXER       │
-                    │                  │
-                    │  "2 + sqrt(16)"  │
-                    │        ↓         │
-                    │  TOKENS TOKENS   │
-                    └────────┬─────────┘
-                             │
-                             ▼
-                    ┌──────────────────┐
-                    │      PARSER      │
-                    │                  │
-                    │ precedence       │
-                    │ associativity    │
-                    │ parentheses      │
-                    │ functions        │
-                    └────────┬─────────┘
-                             │
-                             ▼
-                    ┌──────────────────┐
-                    │    EVALUATOR     │
-                    │                  │
-                    │  expression → x  │
-                    └────────┬─────────┘
-                             │
-                             ▼
-                    ┌──────────────────┐
-                    │      stdout      │
-                    └──────────────────┘
-```
-
----
-
-# `the nerdy part`
-
-Consider:
-
-```text
-2 + 3 * 4
-```
-
-A naive left-to-right implementation could produce:
-
-```text
-(2 + 3) * 4
-= 20
-```
-
-That's wrong.
-
-Calcy understands precedence:
-
-```text
-       +
-      / \
-     2   *
-        / \
-       3   4
-```
-
-Therefore:
-
-```text
-2 + (3 * 4)
-= 14
-```
-
-The parser is built around a recursive-descent expression grammar.
-
-```text
-expression
-    │
-    ├── term
-    │     ├── factor
-    │     ├── *
-    │     └── factor
-    │
-    ├── +
-    │
-    └── term
-```
-
-The important idea:
-
-```text
-lower precedence
-        ↓
-expression
-        ↓
-term
-        ↓
-power
-        ↓
-unary
-        ↓
-primary
-        ↓
-higher precedence
-```
-
----
-
-# `supported mathematics`
-
-### Arithmetic
-
-```text
-+     addition
--     subtraction
-*     multiplication
-/     division
-%     modulo
-^     exponentiation
-```
-
-Examples:
-
-```text
-calcy> 2 + 3
-5
-
-calcy> 10 - 7
-3
-
-calcy> 4 * 8
-32
-
-calcy> 20 / 4
-5
-
-calcy> 10 % 3
-1
-
-calcy> 2^10
-1024
-```
-
----
-
-### Parentheses
-
-```text
-calcy> (2 + 3) * 4
-20
-
-calcy> 2 * (3 + 4)
-14
-
-calcy> ((2 + 3) * 4) / 5
-4
-```
-
----
-
-### Scientific functions
-
-```text
-sqrt(x)
-cbrt(x)
-
-pow(x, y)
-
-abs(x)
-floor(x)
-ceil(x)
-round(x)
-
-log(x)
-log10(x)
-ln(x)
-
-sin(x)
-cos(x)
-tan(x)
-
-asin(x)
-acos(x)
-atan(x)
-```
-
-Examples:
-
-```text
-calcy> sqrt(144)
-12
-
-calcy> pow(2, 8)
-256
-
-calcy> log10(1000)
-3
-
-calcy> sin(PI / 2)
-1
-```
-
----
-
-### Constants
-
-```text
-PI
-E
-```
-
-So:
-
-```text
-calcy> 2 * PI
-6.283185307179586
-```
-
-and:
-
-```text
-calcy> E^2
-7.38905609893065
-```
-
----
-
-# `errors > segfaults`
-
-A calculator shouldn't die because somebody forgot a parenthesis.
-
-```text
-calcy> 2 +
-error: expected expression
-
-calcy> (2 + 3
-error: expected ')'
-
-calcy> 10 / 0
-error: division by zero
-
-calcy> sqrt(-1)
-error: domain error
-
-calcy> foo(10)
-error: unknown function 'foo'
-```
-
-The REPL survives and waits for the next expression.
-
-```text
-calcy> 10 / 0
-error: division by zero
-
-calcy> 10 / 2
-5
-```
-
----
-
-# `architecture`
-
-```text
-calcy/
-│
-├── src/
-│   ├── main.c
-│   │
-│   ├── repl.c
-│   │   └── terminal interaction
-│   │
-│   ├── lexer.c
-│   │   └── characters → tokens
-│   │
-│   ├── parser.c
-│   │   └── tokens → expression
-│   │
-│   ├── evaluator.c
-│   │   └── expression → result
-│   │
-│   ├── functions.c
-│   │   └── mathematical functions
-│   │
-│   └── error.c
-│       └── diagnostics
-│
-├── include/
-│   ├── lexer.h
-│   ├── parser.h
-│   ├── evaluator.h
-│   ├── functions.h
-│   └── error.h
-│
-├── tests/
-│   ├── test_lexer.c
-│   ├── test_parser.c
-│   └── test_evaluator.c
-│
-├── Makefile
-├── LICENSE
-└── README.md
-```
-
----
-
-# `from characters → computation`
-
-For:
-
-```text
-sqrt(2^8 + 9)
-```
-
-Calcy conceptually processes:
-
-```text
-RAW INPUT
-    │
-    ▼
-"sqrt(2^8 + 9)"
-    │
-    ▼
-LEXING
-    │
-    ├── FUNCTION(sqrt)
-    ├── LPAREN
-    ├── NUMBER(2)
-    ├── POW
-    ├── NUMBER(8)
-    ├── PLUS
-    ├── NUMBER(9)
-    └── RPAREN
-    │
-    ▼
-PARSING
-    │
-    ▼
-             sqrt
-               │
-               +
-             /   \
-            ^     9
-          /   \
-         2     8
-    │
-    ▼
-EVALUATION
-    │
-    ▼
-17
-    │
-    ▼
-sqrt(265)
-    │
-    ▼
-16.2788...
-```
-
-The actual implementation may use a different internal representation as the project evolves.
-
----
-
-# `why C?`
-
-Because the point is not just getting the answer.
-
-C makes the machinery visible.
-
-This project touches:
-
-```text
-┌───────────────────────────────────────┐
-│               C                       │
-├───────────────────────────────────────┤
-│ pointers                              │
-│ arrays                                │
-│ strings                               │
-│ structs                               │
-│ memory management                     │
-│ function pointers                     │
-│ floating-point arithmetic             │
-│ error propagation                     │
-│ stdin / stdout                        │
-│ POSIX signals                         │
-│ command-line arguments                │
-│ compilation & linking                 │
-└───────────────────────────────────────┘
-```
-
-And underneath the C:
-
-```text
-source
-  ↓
-preprocessor
-  ↓
-compiler
-  ↓
-assembly
-  ↓
-object files
-  ↓
-linker
-  ↓
-ELF executable
-  ↓
-Linux process
-```
-
----
-
-# `build`
-
-### Dependencies
-
-```text
-gcc / clang
-make
-libm
-Linux / Unix-like environment
-```
-
-Build:
+Verify the installation:
 
 ```bash
-make
+calcy --version
 ```
 
-Or manually:
+### Option 2: Build from Source
 
 ```bash
-gcc -Wall -Wextra -Wpedantic -O2 \
-    -o calcy src/*.c -lm
+git clone https://github.com/Panav-Payappagoudar/calcy.git
+cd calcy
+cargo build --release
 ```
 
-Run:
+The release binary is produced at:
+- **Linux / macOS**: `target/release/calcy`
+- **Windows**: `target\release\calcy.exe`
 
-```bash
-./calcy
-```
+#### Add `calcy` to Your `PATH`
 
----
-
-# `make it a real command`
-
-Once built:
+**Linux / macOS:**
 
 ```bash
 mkdir -p ~/.local/bin
-cp ./calcy ~/.local/bin/
+cp target/release/calcy ~/.local/bin/
+# Ensure ~/.local/bin is in your shell PATH (~/.bashrc or ~/.zshrc)
 ```
 
-Then:
+**Windows (PowerShell):**
+
+```powershell
+New-Item -ItemType Directory -Path "$env:USERPROFILE\bin" -Force | Out-Null
+Copy-Item .\target\release\calcy.exe "$env:USERPROFILE\bin\"
+# Add "$env:USERPROFILE\bin" to your User PATH via Environment Variables, or run:
+[Environment]::SetEnvironmentVariable("Path", $env:Path + ";$env:USERPROFILE\bin", "User")
+```
+
+### Option 3: Prebuilt Release Binaries
+
+Tagged releases (`v*.*.*`) publish archives and `SHA256SUMS.txt` on the [GitHub Releases](https://github.com/Panav-Payappagoudar/calcy/releases) page.
+
+Verify checksums before extracting:
 
 ```bash
-calcy
+# Linux / macOS
+sha256sum -c SHA256SUMS.txt --ignore-missing
+tar -xzf calcy-v2.0.0-<target>.tar.gz
 ```
 
-from anywhere.
-
-```text
-~/projects/foo $ calcy
-
-calcy> 42 * 10
-420
-```
-
-```text
-~/Downloads $ calcy
-
-calcy> sqrt(81)
-9
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\calcy-v2.0.0-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+Expand-Archive .\calcy-v2.0.0-x86_64-pc-windows-msvc.zip -DestinationPath .
 ```
 
 ---
 
-# `CLI mode`
+## Usage Instructions
 
-Interactive mode:
+### 1. Interactive Calculator (REPL)
 
-```bash
-calcy
-```
-
-Expression mode:
-
-```bash
-calcy "2 + 3 * 4"
-```
-
-Pipeline mode:
-
-```bash
-echo "sqrt(144)" | calcy
-```
-
-Potentially making Calcy usable in shell scripts:
-
-```bash
-result=$(calcy "2^16")
-echo "$result"
-```
-
----
-
-# `testing`
-
-Calcy should be tested at multiple levels.
-
-### Lexer
-
-```text
-"123"
-"3.14"
-"+"
-"-"
-"*"
-"/"
-"sqrt"
-"PI"
-"("
-")"
-```
-
-### Parser
-
-```text
-1 + 2
-2 + 3 * 4
-(2 + 3) * 4
-2^3^2
--sqrt(16)
-```
-
-### Evaluator
-
-```text
-1 + 2                 → 3
-2 * 3                 → 6
-2 + 3 * 4             → 14
-(2 + 3) * 4           → 20
-sqrt(144)             → 12
-```
-
-### Failure cases
-
-```text
-1 /
-(1 + 2
-10 / 0
-sqrt(
-unknown()
-```
-
-Run:
-
-```bash
-make test
-```
-
----
-
-# `debugging`
-
-Calcy is also an excuse to get comfortable with actual systems tooling.
-
-### GDB
-
-```bash
-gdb ./calcy
-```
-
-### AddressSanitizer
-
-```bash
-gcc -fsanitize=address -g ...
-```
-
-### UndefinedBehaviorSanitizer
-
-```bash
-gcc -fsanitize=undefined -g ...
-```
-
-### Assembly
-
-```bash
-gcc -S src/evaluator.c
-```
-
-### Disassembly
-
-```bash
-objdump -d ./calcy
-```
-
-### ELF inspection
-
-```bash
-readelf -h ./calcy
-```
-
-```bash
-nm ./calcy
-```
-
-The calculator becomes a convenient playground for understanding what a C program actually becomes after compilation.
-
----
-
-# `design principles`
-
-### No `eval()`
-
-The expression must be parsed by Calcy.
-
-### No external expression engine
-
-The parser and evaluator are the project's core.
-
-### Fail gracefully
-
-Bad input should produce diagnostics, not undefined behavior.
-
-### Keep the core small
-
-The project should remain understandable.
-
-### Unix first
-
-`stdin`, `stdout`, pipes, exit codes, signals and `$PATH` are first-class concerns.
-
-### Extend without rewriting
-
-Adding:
-
-```text
-sqrt()
-sin()
-log()
-```
-
-should not require rebuilding the parser from scratch.
-
----
-
-# `roadmap`
-
-```text
-[x] REPL
-[x] Basic arithmetic
-[x] Operator precedence
-[x] Parentheses
-
-[ ] Unary operators
-[ ] Floating-point literals
-[ ] Exponentiation
-[ ] Scientific notation
-
-[ ] sqrt()
-[ ] cbrt()
-[ ] pow()
-
-[ ] sin()
-[ ] cos()
-[ ] tan()
-[ ] asin()
-[ ] acos()
-[ ] atan()
-
-[ ] log()
-[ ] log10()
-[ ] ln()
-
-[ ] PI
-[ ] E
-
-[ ] Command-line expressions
-[ ] Piped input
-[ ] help
-[ ] version
-
-[ ] Unit tests
-[ ] Fuzz testing
-[ ] Sanitizer builds
-[ ] CI
-```
-
----
-
-# `the philosophy`
-
-Calcy isn't trying to compete with MATLAB.
-
-It isn't trying to replace Python.
-
-It isn't trying to become another programming language.
-
-It's a deliberately small problem with enough depth underneath it to explore:
-
-```text
-        mathematics
-             │
-             ▼
-        text input
-             │
-             ▼
-          lexing
-             │
-             ▼
-          parsing
-             │
-             ▼
-        computation
-             │
-             ▼
-        C / memory
-             │
-             ▼
-        Linux process
-             │
-             ▼
-         terminal
-```
-
-A tiny command can still be a deep engineering exercise.
-
----
-
-<p align="center">
-
-### `calcy`
-
-**type → parse → evaluate → repeat**
+Run `calcy` with no arguments to launch a persistent interactive session:
 
 ```text
 $ calcy
-calcy> _
+calcy v2.0.0 (RAD, precision 12) — type 'help' or 'exit'
+calcy> 25 * 4 + sqrt(144)
+112
+calcy> sin(30)
+-0.988031624093
+calcy> mode DEG
+Angle mode changed to DEG
+calcy> sin(30)
+0.5
+calcy> x = 100
+100
+calcy> x / 4
+25
+calcy> ans + 75
+100
+calcy> 10 km to miles
+6.21371192237 mi
+calcy> exit
 ```
 
-</p>
+**REPL Editing & Navigation:**
+- `Tab`: Autocomplete commands, functions, constants, session variables, and unit names.
+- `Up` / `Down`: Navigate command history (persisted across sessions).
+- `Right`: Accept inline history suggestion.
+- `\`: End a line with a backslash to continue an expression onto the next line.
+- `Ctrl+C`: Cancel the current line without exiting.
+- `Ctrl+D` or `quit` / `exit`: Save history and exit.
+
+### 2. Optional TUI Dashboard
+
+Launch the full-screen terminal UI anytime with `--tui` (or type `tui` inside the REPL):
+
+```bash
+calcy --tui
+```
+
+```text
+ calcy v2.0.0 │ mode: DEG [F2] │ fmt: auto [F3] │ prec: 12 [F4] │ theme: minimal [F5] │ Esc: exit
+┌ History ────────────────────────────────────────────────────┬ Variables ──────────────────────────┐
+│ sin(30) = 0.5                                               │ ans = 6.21371192237                 │
+│ x = 100 = 100                                               │ x = 100                             │
+│ 10 km to miles = 6.21371192237 mi                           ├ Shortcuts ──────────────────────────┤
+│                                                             │ F2 Toggle RAD/DEG │ Esc Exit TUI    │
+└─────────────────────────────────────────────────────────────┴─────────────────────────────────────┘
+ = 6.21371192237 mi
+┌ Expression ───────────────────────────────────────────────────────────────────────────────────────┐
+│ calcy> _                                                                                          │
+└───────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**TUI Keyboard Shortcuts:**
+- `Enter`: Evaluate expression or REPL command (`clear`, `mode deg`, `reset`, etc.)
+- `Up` / `Down`: Recall previous input
+- `PgUp` / `PgDn`: Scroll the history tape
+- `F2`: Toggle `RAD` / `DEG` angle mode
+- `F3`: Cycle number format (`auto` → `fixed` → `scientific`)
+- `F4` (or `Alt++` / `Alt+-`): Adjust output precision (`1..=17`)
+- `F5`: Cycle theme (`minimal` → `ocean` → `amber` → `mono`)
+- `Ctrl+L`: Clear history tape
+- `Esc`, `Ctrl+Q`, or `Ctrl+D`: Restore terminal and exit
+
+### 3. One-Shot CLI Calculations
+
+Evaluate single expressions directly from your shell (stdout prints only the result for easy scripting):
+
+```bash
+calcy "2^3^2"
+# 512
+
+calcy "-5 + 10"
+# 5
+
+calcy --mode deg "sin(30)"
+# 0.5
+
+calcy --precision 4 --format fixed "sqrt(2)"
+# 1.4142
+
+calcy "25 celsius to fahrenheit"
+# 77
+```
+
+Capture results in shell scripts:
+
+```bash
+# Bash / Zsh
+area=$(calcy "pi * 5^2")
+echo "Area: $area"
+```
+
+```powershell
+# PowerShell
+$area = calcy "pi * 5^2"
+"Area: $area"
+```
+
+### 4. Piped Standard Input
+
+`calcy` automatically detects non-TTY `stdin`, evaluates lines sequentially in a shared session, and suppresses interactive prompts:
+
+```bash
+# Bash / Zsh
+echo "25 * 4" | calcy
+# 100
+
+printf "mode deg\nx = 30\nsin(x) * 10\n" | calcy
+# 30
+# 5
+```
+
+```powershell
+# PowerShell (UTF-8 BOMs emitted by Windows PowerShell are handled automatically)
+"x = 10`n2x + 5" | calcy
+# 10
+# 25
+```
+
+### 5. Running `.calc` Scripts
+
+Save multi-step calculations in a `.calc` file (plain UTF-8 text supporting `#` comments, `\` continuations, variables, unit conversions, and `mode`/`precision`/`format` directives):
+
+`projectile.calc`:
+
+```text
+# Range of a projectile launched at 45 degrees
+mode deg
+precision 6
+
+v = 25          # m/s
+theta = 45      # degrees
+g = 9.80665     # m/s^2
+
+range = (v^2 * sin(2 * theta)) / g
+range
+range m to ft
+```
+
+Run it:
+
+```bash
+calcy projectile.calc
+```
+
+### 6. Using `calcy` as a Rust Library
+
+Add `calcy` to your project's `Cargo.toml` to reuse the parser, AST, evaluator, formatter, or unit converter independently of the terminal UI:
+
+```rust
+use calcy::{AngleMode, Environment, FormatOptions, NumberFormat, convert_value, evaluate, format_number};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut env = Environment::new(AngleMode::Deg);
+    evaluate("r = 10", &mut env)?;
+    let val = evaluate("2 * pi * r * sin(30)", &mut env)?;
+
+    let fmt = FormatOptions { precision: 6, format: NumberFormat::Auto };
+    println!("Result: {}", format_number(val, fmt));
+
+    let miles = convert_value(10.0, "km", "miles")?;
+    println!("10 km = {} {}", format_number(miles.value, fmt), miles.to_unit);
+    Ok(())
+}
+```
+
+---
+
+## How the Engine Works
+
+```text
+  input text ──▶ Lexer ──▶ Tokens (+ Byte Spans)
+                                │
+                                ▼
+                           Pratt Parser ──▶ AST (Expr)
+                                                │
+                                                ▼
+                                            Evaluator ──▶ Result / Caret Error
+                                                │
+                                                ▼
+                                            Formatter ──▶ stdout
+```
+
+A naive left-to-right evaluator miscalculates `2 + 3 * 4` as `20` and `-2^2` as `4`. Calcy's Pratt recursive-descent parser encodes exact algebraic binding powers:
+- `2 + 3 * 4` parses as `2 + (3 * 4)` = `14`
+- `2^3^2` parses right-associatively as `2^(3^2)` = `512`
+- `-2^2` binds unary `-` (`25`) below `^` (`31, 30`), yielding `-(2^2)` = `-4`
+- `2^-3` binds unary `-` on the right of `^`, yielding `2^(-3)` = `0.125`
+- `-3!` binds postfix `!` (`35`) tighter than unary `-`, yielding `-(3!)` = `-6`
+
+---
+
+## CLI Reference
+
+```text
+Usage: calcy [OPTIONS] [EXPR_OR_SCRIPT]...
+
+Arguments:
+  [EXPR_OR_SCRIPT]...  Expression to evaluate or `.calc` script path to execute
+
+Options:
+  -s, --script <FILE>      Execute a `.calc` script file explicitly
+  -p, --precision <N>      Display precision (1..=17)
+  -f, --format <FORMAT>    Output number format (`auto`, `fixed`, or `scientific`)
+  -m, --mode <MODE>        Trigonometric angle mode (`rad` or `deg`)
+      --tui                Launch the optional full-screen terminal UI dashboard
+      --config <FILE>      Path to a custom TOML configuration file
+      --no-config          Ignore user configuration files and use built-in defaults
+  -q, --quiet              Suppress the welcome banner in interactive REPL mode
+  -i, --interactive        Force interactive REPL mode
+  -h, --help               Print help
+  -V, --version            Print version
+```
+
+### Exit Codes
+
+| Code | Meaning |
+| :---: | :--- |
+| `0` | Success |
+| `1` | Runtime evaluation error (division by zero, domain error, overflow, undefined variable, invalid unit conversion) |
+| `2` | Lexical, syntax, or invalid CLI argument error |
+| `3` | I/O failure (missing/unreadable `.calc` script or terminal initialization failure) |
+
+---
+
+## Mathematical Syntax & Functions
+
+### Precedence & Associativity (lowest to highest)
+
+| Precedence | Operators | Associativity | Example |
+| :---: | :--- | :--- | :--- |
+| 1 | `=` | Right | `x = y = 5` |
+| 2 | `+`, `-` | Left | `10 - 3 + 2` → `9` |
+| 3 | `*`, `/`, `%`, implicit `*` | Left | `2x`, `6 / 2(1 + 2)` → `9` |
+| 4 | unary `+`, `-` | Prefix | `-2^2` → `-4` |
+| 5 | `^` | Right | `2^3^2` → `512` |
+| 6 | `!` | Postfix | `5!` → `120`, `2^3!` → `64` |
+| 7 | `(...)`, literals, constants, calls | Primary | `sin(pi / 2)` → `1` |
+
+### Built-in Constants
+
+| Constant | Approximate Value | Description |
+| :--- | :--- | :--- |
+| `pi` | `3.14159265359` | Ratio of circle circumference to diameter |
+| `e` | `2.71828182846` | Euler's number |
+| `tau` | `6.28318530718` | `2 * pi` |
+| `phi` | `1.61803398875` | Golden ratio `(1 + sqrt(5)) / 2` |
+| `inf` | `inf` | IEEE-754 positive infinity |
+| `nan` | `nan` | IEEE-754 Not-a-Number sentinel |
+
+Built-in constants and functions match case-insensitively (`pi` or `PI`, `sin` or `SIN`). User variables are case-sensitive (`x` ≠ `X`).
+
+### Supported Functions
+
+| Category | Functions |
+| :--- | :--- |
+| **Trigonometry** | `sin(x)`, `cos(x)`, `tan(x)`, `asin(x)`, `acos(x)`, `atan(x)`, `atan2(y, x)` |
+| **Hyperbolic** | `sinh(x)`, `cosh(x)`, `tanh(x)` |
+| **Logarithms** | `ln(x)`, `log10(x)`, `log2(x)`, `log(x)`, `log(x, base)` |
+| **Powers & Roots** | `exp(x)`, `pow(base, exp)`, `sqrt(x)`, `cbrt(x)` |
+| **Rounding & Utility** | `abs(x)`, `floor(x)`, `ceil(x)`, `round(x)`, `trunc(x)` |
+| **Aggregation & Combinatorics** | `min(a, ...)`, `max(a, ...)`, `factorial(n)` |
+
+---
+
+## Unit Conversions
+
+Syntax: `<expression> <from_unit> to <to_unit>` (or `->` instead of `to`). Attached unit suffixes (`10km`, `1e3m`, `10m2`) and expression prefixes (`(2 + 3) km to miles`) are supported.
+
+| Category | Supported Units |
+| :--- | :--- |
+| **Length** | `nm`, `um`, `mm`, `cm`, `m`, `km`, `in`, `ft`, `yd`, `mi`, `nmi` |
+| **Weight** | `ug`, `mg`, `g`, `kg`, `tonne` (`t`), `oz`, `lb` (`lbs`), `st`, `short_ton`, `long_ton` |
+| **Temperature** | `celsius` (`c`), `fahrenheit` (`f`), `kelvin` (`k`) |
+| **Time** | `ns`, `us`, `ms`, `s`, `min`, `h`, `d`, `wk`, `yr` (365 days) |
+| **Speed** | `m/s` (`mps`), `km/h` (`kmh`), `mph` (`mi/h`), `knot` (`kn`), `ft/s` (`fps`) |
+| **Area** | `mm2`, `cm2`, `m2` (`sqm`), `km2`, `ha`, `acre`, `in2`, `ft2` (`sqft`), `yd2`, `mi2` |
+| **Volume** | `ml`, `l`, `cm3` (`cc`), `m3`, `tsp`, `tbsp`, `floz`, `cup`, `pt`, `qt`, `gal` (US), `imp_gal` |
+| **Data Storage** | `bit`, `kbit`–`tbit`, `byte`, `kb`–`pb` ($1000^n$), `kib`–`pib` ($1024^n$) |
+
+Ambiguous units (`ton`, `b`) return explicit disambiguation errors instead of silently guessing.
+
+---
+
+## REPL Commands & Shortcuts
+
+| Command | Action |
+| :--- | :--- |
+| `help [topic]` | General help or details on `syntax`, `commands`, `functions`, `units`, or `<fn>` |
+| `mode [deg\|rad]` | Inspect or switch trigonometric angle mode |
+| `precision [1..17]` | Inspect or change display precision |
+| `format [auto\|fixed\|scientific]` | Inspect or switch number display formatting |
+| `vars` | List `ans` and all session variables |
+| `constants` | List built-in mathematical constants |
+| `functions [filter]` | List supported functions (optionally filtered) |
+| `units [category]` | List supported unit conversion categories |
+| `history [clear]` | Display session history or clear saved input history |
+| `theme [minimal\|ocean\|amber\|mono]` | Inspect or switch TUI/display theme |
+| `clear` | Clear the terminal screen |
+| `reset [vars\|config\|all]` | Reset session variables, saved config file, or both |
+| `tui` | Launch the full-screen TUI dashboard and return to the REPL when finished |
+| `version` | Show Calcy version |
+| `quit` / `exit` | Exit interactive mode |
+
+---
+
+## Configuration & History
+
+Calcy stores configuration and REPL input history in standard OS user directories:
+
+| Platform | Configuration File | History File |
+| :--- | :--- | :--- |
+| **Linux** | `~/.config/calcy/config.toml` | `~/.local/share/calcy/history.txt` |
+| **macOS** | `~/Library/Application Support/calcy/config.toml` | `~/Library/Application Support/calcy/history.txt` |
+| **Windows** | `%APPDATA%\calcy\config.toml` | `%LOCALAPPDATA%\calcy\history.txt` |
+
+Example `config.toml`:
+
+```toml
+angle_mode = "rad"
+precision = 12
+number_format = "auto"
+theme = "minimal"
+history_size = 1000
+show_banner = true
+startup_expressions = []
+```
+
+Run `reset config` inside the REPL to write a default `config.toml`, or `history clear` to delete persistent REPL history. Malformed config files emit a warning to `stderr` and fall back safely to defaults.
+
+---
+
+## Numerical Precision & Safety
+
+- **Floating-point backend**: Calculations currently execute in IEEE-754 double precision (`f64`, ~15–17 significant decimal digits), abstracted behind [`NumericBackend`](src/engine/value.rs) so arbitrary-precision backends can be added without changing the lexer or parser.
+- **Factorials & domain bounds**: Factorials support non-negative integers up to `170` (`171!` reports overflow in $O(1)$); temperatures below absolute zero (`< 0 K`) are rejected with a domain error.
+- **Untrusted-input bounds**: Input length is capped at `64 KiB`, AST/evaluator nesting is capped at `256` levels, history capacity is capped at `100,000` entries, and `src/` contains zero `unsafe` code.
+
+---
+
+## Architecture
+
+```text
+src/
+├── main.rs                 # CLI entrypoint, pipe/script execution, exit codes
+├── lib.rs                  # Public Rust library API
+├── engine/                 # Independent mathematical expression engine
+│   ├── token.rs            # Token types and byte spans
+│   ├── lexer.rs            # Tokenizer (numbers, radix literals, operators)
+│   ├── ast.rs              # Expression AST nodes
+│   ├── parser.rs           # Bounded-depth Pratt parser
+│   ├── value.rs            # NumericBackend trait, F64Backend, AngleMode
+│   ├── constants.rs        # Built-in mathematical constants
+│   ├── functions.rs        # Scientific functions and DEG quadrant reduction
+│   ├── evaluator.rs        # Recursive AST evaluation and Environment
+│   └── errors.rs           # Structured diagnostics with caret rendering
+├── repl/                   # Interactive session, commands, history, variables
+├── terminal/               # Number formatting, themes, and Ratatui TUI
+├── units/                  # Explicit unit conversion engine
+├── config/                 # TOML settings and cross-platform paths
+└── cli/                    # Clap CLI argument definitions
+```
+
+---
+
+## Supported Platforms & CI
+
+GitHub Actions workflows automate verification and release packaging:
+
+- **CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml))**: Runs `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --all-targets`, and `cargo test --doc` across `ubuntu-latest`, `windows-latest`, and `macos-latest`.
+- **Releases ([`.github/workflows/release.yml`](.github/workflows/release.yml))**: Builds tagged binaries (`v*.*.*`) and `SHA256SUMS.txt` for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`, `aarch64-pc-windows-msvc`, `x86_64-apple-darwin`, and `aarch64-apple-darwin`.
+
+*(Local testing during development was executed on `x86_64-pc-windows-msvc`; Linux and macOS targets run on GitHub Actions CI runners.)*
+
+---
+
+## Development & Testing
+
+```bash
+# Format code
+cargo fmt
+
+# Lint with strict warnings
+cargo clippy --all-targets -- -D warnings
+
+# Run all unit, integration, and property-based tests
+cargo test --all-targets
+
+# Run documentation tests
+cargo test --doc
+```
+
+---
+
+## Roadmap
+
+### Completed in v2.0.0
+- [x] Custom lexer, Pratt parser, AST, and evaluator library
+- [x] Arithmetic, scientific functions, constants, variables, `ans`, `RAD`/`DEG` modes
+- [x] Persistent `rustyline` REPL with completion, multiline `\` input, and built-in commands
+- [x] Configurable precision and `auto` / `fixed` / `scientific` formatting
+- [x] Explicit unit conversions across 8 categories
+- [x] CLI one-shot, piped `stdin`, `.calc` script execution, and optional Ratatui TUI
+- [x] Unit, integration, property-based (`proptest`), and CI/release workflows
+
+### Planned Future Directions
+- [ ] Arbitrary-precision numerical backend (implementing `NumericBackend`)
+- [ ] Complex numbers and rational/fraction arithmetic
+- [ ] Vectors, matrices, statistics, probability, and permutations/combinations
+- [ ] Numerical differentiation, integration, and equation solving
+- [ ] Interactive base conversion output modes (`hex`, `bin`, `oct`)
+
+---
+
+## Contributing & License
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and [CHANGELOG.md](CHANGELOG.md) for release history.
+
+Licensed under the [MIT License](LICENSE).

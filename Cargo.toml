@@ -1,0 +1,32 @@
+[package]
+name = "calcy"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A fast, cross-platform terminal scientific calculator with a custom mathematical expression engine"
+license = "MIT"
+repository = "https://github.com/Panav-Payappagoudar/calcy"
+readme = "README.md"
+keywords = ["calculator", "cli", "repl", "math", "tui"]
+categories = ["command-line-utilities", "mathematics"]
+
+[lib]
+name = "calcy"
+path = "src/lib.rs"
+
+[[bin]]
+name = "calcy"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+crossterm = "0.29"
+dirs = "7.0"
+ratatui = { version = "0.30", features = ["crossterm_0_29"] }
+rustyline = "19.0"
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0"
+toml = "1.2"
+
+[dev-dependencies]
+proptest = "1.12"
