@@ -48,8 +48,12 @@ jobs:
             libx11-dev libwayland-dev libxcb-shape0-dev libxcb-xfixes0-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Test calcy-core
-        run: cargo test -p calcy-core --all-targets
+      - name: Test calcy-core unit tests
+        run: cargo test -p calcy-core --lib
+      - name: Test calcy-core integration tests
+        run: cargo test -p calcy-core --tests
+      - name: Test calcy-core benchmarks
+        run: cargo test -p calcy-core --benches
       - name: Test calcy-common
         run: cargo test -p calcy-common --all-targets
       - name: Test calcy-cli
