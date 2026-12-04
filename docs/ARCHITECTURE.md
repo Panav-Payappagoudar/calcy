@@ -62,5 +62,5 @@ calcy/
 
 All modes enforce:
 - `MAX_INPUT_BYTES = 64 KiB`
-- `MAX_AST_DEPTH = 256` and `MAX_EVAL_STEPS = 1_000_000`
+- `MAX_AST_DEPTH = 128` and `MAX_EVAL_STEPS = 1_000_000`
 - Bounded matrix dimension (`256 × 256`, Jacobi `eig()` `64 × 64`), bounded root-solver iterations (`200`), and bounded integration evaluations (`50_000`).

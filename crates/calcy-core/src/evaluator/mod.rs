@@ -22,7 +22,7 @@ use num_complex::Complex64;
 use std::collections::BTreeMap;
 use std::f64::consts::{E, PI, TAU};
 
-const MAX_EVAL_DEPTH: usize = 256;
+const MAX_EVAL_DEPTH: usize = 128;
 const MAX_EVAL_STEPS: usize = 1_000_000;
 const PHI: f64 = 1.618_033_988_749_895;
 

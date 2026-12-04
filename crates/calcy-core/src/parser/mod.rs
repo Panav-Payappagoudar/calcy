@@ -5,7 +5,7 @@ use crate::functions;
 use crate::lexer::{Token, TokenKind};
 
 /// Maximum AST nesting depth allowed during parsing and evaluation.
-pub const MAX_AST_DEPTH: usize = 256;
+pub const MAX_AST_DEPTH: usize = 128;
 
 /// Tracks the syntactic shape of the rightmost sub-expression to decide
 /// whether unambiguous implicit multiplication applies.
