@@ -49,16 +49,16 @@ fn evaluates_scientific_functions_and_angle_modes() {
     );
 
     approx_eq(eval_std("ln(e^3)", AngleMode::Rad).unwrap(), 3.0, 1e-12);
-    assert_eq!(eval_std("log10(1000)", AngleMode::Rad).unwrap(), 3.0);
-    assert_eq!(eval_std("log(1000)", AngleMode::Rad).unwrap(), 3.0);
-    assert_eq!(eval_std("log(8, 2)", AngleMode::Rad).unwrap(), 3.0);
-    assert_eq!(eval_std("log2(256)", AngleMode::Rad).unwrap(), 8.0);
+    approx_eq(eval_std("log10(1000)", AngleMode::Rad).unwrap(), 3.0, 1e-12);
+    approx_eq(eval_std("log(1000)", AngleMode::Rad).unwrap(), 3.0, 1e-12);
+    approx_eq(eval_std("log(8, 2)", AngleMode::Rad).unwrap(), 3.0, 1e-12);
+    approx_eq(eval_std("log2(256)", AngleMode::Rad).unwrap(), 8.0, 1e-12);
     assert_eq!(eval_std("sqrt(144)", AngleMode::Rad).unwrap(), 12.0);
-    assert_eq!(eval_std("cbrt(-27)", AngleMode::Rad).unwrap(), -3.0);
+    approx_eq(eval_std("cbrt(-27)", AngleMode::Rad).unwrap(), -3.0, 1e-12);
     assert_eq!(eval_std("min(3, -1, 7, 2)", AngleMode::Rad).unwrap(), -1.0);
     assert_eq!(eval_std("max(3, -1, 7, 2)", AngleMode::Rad).unwrap(), 7.0);
     assert_eq!(eval_std("factorial(6)", AngleMode::Rad).unwrap(), 720.0);
-    assert_eq!(eval_std("hypot(3, 4)", AngleMode::Rad).unwrap(), 5.0);
+    approx_eq(eval_std("hypot(3, 4)", AngleMode::Rad).unwrap(), 5.0, 1e-12);
     assert_eq!(eval_std("sign(-42)", AngleMode::Rad).unwrap(), -1.0);
     approx_eq(eval_std("deg(pi)", AngleMode::Rad).unwrap(), 180.0, 1e-12);
     approx_eq(

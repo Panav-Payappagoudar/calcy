@@ -722,6 +722,12 @@ pub fn eval_scalar_f64(name: &str, args: &[f64], mode: AngleMode) -> Result<f64,
                         "log(x, base) requires x > 0, base > 0, base != 1".to_string(),
                     ));
                 }
+                if (args[1] - 2.0).abs() == 0.0 {
+                    return NumberBackend::checked_log2(args[0]);
+                }
+                if (args[1] - 10.0).abs() == 0.0 {
+                    return NumberBackend::checked_log10(args[0]);
+                }
                 ensure_finite_f64(
                     NumberBackend::checked_ln(args[0])? / NumberBackend::checked_ln(args[1])?,
                 )

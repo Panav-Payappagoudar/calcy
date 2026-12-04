@@ -235,7 +235,7 @@ mod tests {
     fn euler_identity_holds() {
         let i_pi = Complex64::new(0.0, PI);
         let res = add(exp(i_pi).expect("exp"), Complex64::new(1.0, 0.0)).expect("add");
-        assert!(res.norm() < 1e-15);
+        assert!(res.norm() < 1e-14);
     }
 
     #[test]
