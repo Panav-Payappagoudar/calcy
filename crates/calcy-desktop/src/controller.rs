@@ -199,8 +199,14 @@ impl DesktopController {
         self.is_error = false;
     }
 
-    /// Deletes the last UTF-8 character from the current expression.
+    /// Deletes the last token or UTF-8 character from the current expression.
     pub fn backspace(&mut self) {
+        for op in [" + ", " - ", " * ", " / ", ", "] {
+            if self.expression.ends_with(op) {
+                self.expression.truncate(self.expression.len() - op.len());
+                return;
+            }
+        }
         self.expression.pop();
     }
 
@@ -701,5 +707,9 @@ mod tests {
 
         ctrl.recall_history(1);
         assert_eq!(ctrl.snapshot().expression, "r = 5");
+
+        ctrl.set_expression("12 + ");
+        ctrl.backspace();
+        assert_eq!(ctrl.snapshot().expression, "12");
     }
 }

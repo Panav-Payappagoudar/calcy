@@ -10,6 +10,7 @@ use calcy_core::{
     format_rational_approx, format_value, try_convert_expression, unit_categories_summary,
     validate_precision_for_mode,
 };
+use std::path::PathBuf;
 
 /// Mobile history item displayed in the Android History tab.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +41,7 @@ pub struct AndroidController {
     pub env: Environment,
     pub settings: Settings,
     pub history: HistoryLog,
+    pub config_path: Option<PathBuf>,
     expression: String,
     result_text: String,
     approx_hint: String,
@@ -57,17 +59,35 @@ impl AndroidController {
     /// Initializes mobile controller with Calcy defaults (dark theme, RAD mode, 1000-entry history).
     #[must_use]
     pub fn new() -> Self {
-        let settings = Settings::default();
+        Self::new_with_config(None, false)
+    }
+
+    /// Initializes mobile controller with optional on-disk settings persistence.
+    #[must_use]
+    pub fn new_with_config(config_path: Option<PathBuf>, load_from_disk: bool) -> Self {
+        let (mut settings, _) = if load_from_disk && let Some(ref p) = config_path {
+            Settings::load_from_path(p)
+        } else {
+            (Settings::default(), Vec::new())
+        };
+        settings.sanitize();
         let history = HistoryLog::new(settings.history_size);
         Self {
             env: Environment::new(),
             settings,
             history,
+            config_path,
             expression: String::new(),
             result_text: "0".to_string(),
             approx_hint: String::new(),
             exact_badge: "READY".to_string(),
             is_error: false,
+        }
+    }
+
+    fn persist_settings(&self) {
+        if let Some(ref path) = self.config_path {
+            let _ = self.settings.save_to_path(path);
         }
     }
 
@@ -138,6 +158,12 @@ impl AndroidController {
     }
 
     pub fn backspace(&mut self) {
+        for op in [" + ", " - ", " * ", " / ", ", "] {
+            if self.expression.ends_with(op) {
+                self.expression.truncate(self.expression.len() - op.len());
+                return;
+            }
+        }
         self.expression.pop();
     }
 
@@ -236,6 +262,7 @@ impl AndroidController {
             AngleMode::Rad => AngleMode::Deg,
             AngleMode::Deg => AngleMode::Rad,
         };
+        self.persist_settings();
     }
 
     pub fn cycle_numeric_mode(&mut self) {
@@ -253,6 +280,7 @@ impl AndroidController {
         if mode == NumericMode::BigFloat && self.settings.precision < 20 {
             self.settings.precision = 40;
         }
+        self.persist_settings();
     }
 
     pub fn cycle_number_format(&mut self) {
@@ -261,6 +289,7 @@ impl AndroidController {
             NumberFormat::Fixed => NumberFormat::Scientific,
             NumberFormat::Scientific => NumberFormat::Auto,
         };
+        self.persist_settings();
     }
 
     pub fn set_precision(&mut self, prec: usize) {
@@ -271,6 +300,7 @@ impl AndroidController {
             self.settings.numeric_mode = NumericMode::BigFloat;
         }
         self.settings.precision = clamped;
+        self.persist_settings();
     }
 
     pub fn toggle_theme(&mut self) {
@@ -279,6 +309,7 @@ impl AndroidController {
         } else {
             AppTheme::Light
         };
+        self.persist_settings();
     }
 
     pub fn recall_history(&mut self, rev_idx: usize) {
@@ -367,5 +398,33 @@ mod tests {
         let (conv, is_err) = ctrl.convert_panel("1", "atm", "kPa");
         assert!(!is_err);
         assert_eq!(conv, "101.325 kPa");
+    }
+
+    #[test]
+    fn mobile_backspace_removes_spaced_operators_and_persists_settings() {
+        let mut ctrl = AndroidController::new();
+        ctrl.append_token("12");
+        ctrl.append_token(" + ");
+        ctrl.backspace();
+        assert_eq!(ctrl.snapshot().expression, "12");
+        ctrl.backspace();
+        assert_eq!(ctrl.snapshot().expression, "1");
+
+        let cfg = std::env::temp_dir().join(format!(
+            "calcy_android_cfg_test_{}.toml",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&cfg);
+
+        let mut saved = AndroidController::new_with_config(Some(cfg.clone()), true);
+        saved.toggle_angle_mode();
+        saved.toggle_theme();
+        saved.set_precision(40);
+
+        let reloaded = AndroidController::new_with_config(Some(cfg.clone()), true);
+        assert_eq!(reloaded.snapshot().angle_label, "DEG");
+        assert!(!reloaded.snapshot().is_dark);
+        assert_eq!(reloaded.snapshot().precision, 40);
+        let _ = std::fs::remove_file(&cfg);
     }
 }

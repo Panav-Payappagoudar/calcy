@@ -186,4 +186,40 @@ fn evaluates_matrices_vectors_statistics_calculus_and_arbitrary_precision() {
         },
     );
     assert!(formatted.starts_with("3.141592653589793238462643383279502884"));
+
+    let bf_min = evaluate(
+        "min(1.00000000000000000001, 1.00000000000000000002, 2)",
+        &mut env,
+        EvalConfig {
+            angle_mode: AngleMode::Rad,
+            numeric_mode: NumericMode::BigFloat,
+            precision: 40,
+        },
+    )
+    .unwrap();
+    let bf_min_str = calcy_core::format_value(
+        &bf_min.value,
+        calcy_core::FormatOptions {
+            precision: 30,
+            format: calcy_core::NumberFormat::Auto,
+        },
+    );
+    assert!(bf_min.value.type_name() == "bigfloat");
+    assert_eq!(bf_min_str, "1.00000000000000000001");
+
+    let rat_max = evaluate(
+        "max(1/3, 1/2, 2/5)",
+        &mut env,
+        EvalConfig {
+            angle_mode: AngleMode::Rad,
+            numeric_mode: NumericMode::Rational,
+            precision: 12,
+        },
+    )
+    .unwrap();
+    assert!(rat_max.is_exact);
+    assert_eq!(
+        calcy_core::format_value(&rat_max.value, calcy_core::FormatOptions::default()),
+        "1/2"
+    );
 }

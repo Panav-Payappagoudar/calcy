@@ -743,8 +743,14 @@ impl<'a> EvalState<'a> {
             _ => {}
         }
 
+        let has_vector = args.iter().any(|v| matches!(v, Value::Vector(_)));
+        let preserve_multi_arg_mode = !has_vector
+            && (matches!(
+                self.config.numeric_mode,
+                NumericMode::BigFloat | NumericMode::Rational
+            ) || args.iter().any(|v| matches!(v, Value::BigFloat(_))));
         if (lower == "min" || lower == "max")
-            && (args.len() != 2 || matches!(args.first(), Some(Value::Vector(_))))
+            && (has_vector || (!preserve_multi_arg_mode && args.len() != 2))
         {
             let data = collect_numeric_series(name, &args)?;
             let best = if lower == "min" {
@@ -1040,12 +1046,32 @@ impl<'a> EvalState<'a> {
                 ctx.atanh(&bfs[0])?
             }
             "min" => {
-                expect_exact_arity(name, bfs.len(), 2)?;
-                ctx.min(&bfs[0], &bfs[1])?
+                if bfs.is_empty() {
+                    return Err(EngineError::InvalidArity {
+                        name: name.to_string(),
+                        expected: "at least 1".to_string(),
+                        actual: 0,
+                    });
+                }
+                let mut acc = bfs[0].clone();
+                for item in &bfs[1..] {
+                    acc = ctx.min(&acc, item)?;
+                }
+                acc
             }
             "max" => {
-                expect_exact_arity(name, bfs.len(), 2)?;
-                ctx.max(&bfs[0], &bfs[1])?
+                if bfs.is_empty() {
+                    return Err(EngineError::InvalidArity {
+                        name: name.to_string(),
+                        expected: "at least 1".to_string(),
+                        actual: 0,
+                    });
+                }
+                let mut acc = bfs[0].clone();
+                for item in &bfs[1..] {
+                    acc = ctx.max(&acc, item)?;
+                }
+                acc
             }
             "fact" | "factorial" => {
                 expect_exact_arity(name, bfs.len(), 1)?;
@@ -1116,12 +1142,32 @@ impl<'a> EvalState<'a> {
                 rational::pow(&rs[0], &rs[1])?
             }
             "min" => {
-                expect_exact_arity(name, rs.len(), 2)?;
-                rational::min(&rs[0], &rs[1])
+                if rs.is_empty() {
+                    return Err(EngineError::InvalidArity {
+                        name: name.to_string(),
+                        expected: "at least 1".to_string(),
+                        actual: 0,
+                    });
+                }
+                let mut acc = rs[0].clone();
+                for item in &rs[1..] {
+                    acc = rational::min(&acc, item);
+                }
+                acc
             }
             "max" => {
-                expect_exact_arity(name, rs.len(), 2)?;
-                rational::max(&rs[0], &rs[1])
+                if rs.is_empty() {
+                    return Err(EngineError::InvalidArity {
+                        name: name.to_string(),
+                        expected: "at least 1".to_string(),
+                        actual: 0,
+                    });
+                }
+                let mut acc = rs[0].clone();
+                for item in &rs[1..] {
+                    acc = rational::max(&acc, item);
+                }
+                acc
             }
             "fact" | "factorial" => {
                 expect_exact_arity(name, rs.len(), 1)?;

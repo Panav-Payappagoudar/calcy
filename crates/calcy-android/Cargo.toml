@@ -15,7 +15,12 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 calcy-common = { path = "../calcy-common" }
 calcy-core = { path = "../calcy-core" }
+
+[target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.19", features = ["backend-android-activity-06"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = "1.19"
 
 [build-dependencies]
 slint-build = "1.19"

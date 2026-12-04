@@ -138,6 +138,7 @@ pub fn build_mobile_window(
         window.on_toggle_angle(move || {
             if let Some(win) = w.upgrade() {
                 let mut ctrl = c.borrow_mut();
+                ctrl.set_expression(win.get_expression().to_string());
                 ctrl.toggle_angle_mode();
                 sync_mobile(&win, &ctrl);
             }
@@ -150,6 +151,7 @@ pub fn build_mobile_window(
         window.on_cycle_numeric(move || {
             if let Some(win) = w.upgrade() {
                 let mut ctrl = c.borrow_mut();
+                ctrl.set_expression(win.get_expression().to_string());
                 ctrl.cycle_numeric_mode();
                 sync_mobile(&win, &ctrl);
             }
@@ -162,6 +164,7 @@ pub fn build_mobile_window(
         window.on_cycle_format(move || {
             if let Some(win) = w.upgrade() {
                 let mut ctrl = c.borrow_mut();
+                ctrl.set_expression(win.get_expression().to_string());
                 ctrl.cycle_number_format();
                 sync_mobile(&win, &ctrl);
             }
@@ -174,6 +177,7 @@ pub fn build_mobile_window(
         window.on_set_precision_preset(move |p| {
             if let Some(win) = w.upgrade() {
                 let mut ctrl = c.borrow_mut();
+                ctrl.set_expression(win.get_expression().to_string());
                 ctrl.set_precision(p.max(1) as usize);
                 sync_mobile(&win, &ctrl);
             }
@@ -186,6 +190,7 @@ pub fn build_mobile_window(
         window.on_toggle_theme(move || {
             if let Some(win) = w.upgrade() {
                 let mut ctrl = c.borrow_mut();
+                ctrl.set_expression(win.get_expression().to_string());
                 ctrl.toggle_theme();
                 sync_mobile(&win, &ctrl);
             }
@@ -210,6 +215,7 @@ pub fn build_mobile_window(
         window.on_clear_history_clicked(move || {
             if let Some(win) = w.upgrade() {
                 let mut ctrl = c.borrow_mut();
+                ctrl.set_expression(win.get_expression().to_string());
                 ctrl.clear_history();
                 sync_mobile(&win, &ctrl);
             }
@@ -247,8 +253,9 @@ pub fn build_mobile_window(
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 pub fn android_main(app: slint::android::AndroidApp) {
+    let config_path = app.internal_data_path().map(|dir| dir.join("config.toml"));
     slint::android::init(app).expect("failed to initialize Slint Android backend");
-    let window =
-        build_mobile_window(AndroidController::new()).expect("failed to initialize mobile UI");
+    let controller = AndroidController::new_with_config(config_path, true);
+    let window = build_mobile_window(controller).expect("failed to initialize mobile UI");
     window.run().expect("Android Slint event loop failed");
 }
