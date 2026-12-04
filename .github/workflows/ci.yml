@@ -48,8 +48,16 @@ jobs:
             libx11-dev libwayland-dev libxcb-shape0-dev libxcb-xfixes0-dev pkg-config
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Run workspace unit and integration tests
-        run: cargo test --workspace --all-targets
+      - name: Test calcy-core
+        run: cargo test -p calcy-core --all-targets
+      - name: Test calcy-common
+        run: cargo test -p calcy-common --all-targets
+      - name: Test calcy-cli
+        run: cargo test -p calcy-cli --all-targets
+      - name: Test calcy-desktop
+        run: cargo test -p calcy-desktop --all-targets
+      - name: Test calcy-android
+        run: cargo test -p calcy-android --all-targets
       - name: Run workspace documentation tests
         run: cargo test --workspace --doc
 
